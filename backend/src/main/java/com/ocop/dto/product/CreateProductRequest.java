@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 public class CreateProductRequest {
 
@@ -36,6 +37,9 @@ public class CreateProductRequest {
     private Short ocopStarRating = 4;
 
     private String thumbnail;
+
+    @Size(max = 5, message = "Tối đa 5 hình ảnh cho mỗi sản phẩm")
+    private List<String> imageUrls;
 
     private String status = "ACTIVE";
 
@@ -132,6 +136,14 @@ public class CreateProductRequest {
 
     public void setThumbnail(String thumbnail) {
         this.thumbnail = thumbnail;
+    }
+
+    public List<String> getImageUrls() {
+        return imageUrls;
+    }
+
+    public void setImageUrls(List<String> imageUrls) {
+        this.imageUrls = imageUrls;
     }
 
     public String getStatus() {

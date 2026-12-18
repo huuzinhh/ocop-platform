@@ -56,6 +56,11 @@ export const AuthProvider = ({ children }) => {
     setCurrentUser(null);
   };
 
+  const updateCurrentUser = (user) => {
+    localStorage.setItem('ocop_user', JSON.stringify(user));
+    setCurrentUser(user);
+  };
+
   // Kiểm tra quyền hạn của người dùng hiện tại
   const hasRole = (role) => {
     if (!currentUser?.roles) return false;
@@ -72,6 +77,7 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
+    updateCurrentUser,
     hasRole,
     isAdmin,
     isProducer,

@@ -2,7 +2,6 @@ package com.ocop.controller;
 
 import com.ocop.common.ApiResponse;
 import com.ocop.dto.order.CreateOrderRequest;
-import com.ocop.dto.order.MockPaymentRequest;
 import com.ocop.dto.order.OrderDto;
 import com.ocop.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,7 +19,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/orders")
-@Tag(name = "Orders & E-Commerce", description = "Các API Đặt hàng, Xem lịch sử và Thanh toán mô phỏng")
+@Tag(name = "Orders & E-Commerce", description = "Các API Đặt hàng, Xem lịch sử và Quản lý đơn hàng")
 @SecurityRequirement(name = "bearerAuth")
 public class OrderController {
 
@@ -96,23 +95,6 @@ public class OrderController {
             return ResponseEntity.ok(ApiResponse.ok(order, "Lấy chi tiết đơn hàng thành công"));
         } catch (Exception e) {
             return ResponseEntity.status(403).body(ApiResponse.error(e.getMessage()));
-        }
-    }
-
-    @PostMapping("/{orderCode}/mock-pay")
-    @Operation(summary = "Thanh toán mô phỏng (VNPay / MoMo / COD)")
-    public ResponseEntity<ApiResponse<OrderDto>> mockPay(
-            Authentication authentication,
-            @PathVariable String orderCode,
-            @RequestBody MockPaymentRequest request) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return ResponseEntity.status(401).body(ApiResponse.error("Vui lòng đăng nhập"));
-        }
-        try {
-            OrderDto order = orderService.mockPay(authentication.getName(), orderCode, request);
-            return ResponseEntity.ok(ApiResponse.ok(order, "Thanh toán mô phỏng thành công! Đơn hàng đã được xác nhận."));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Lỗi thanh toán: " + e.getMessage()));
         }
     }
 

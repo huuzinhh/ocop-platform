@@ -26,6 +26,9 @@ public class RegisterRequest {
     // "CUSTOMER" hoặc "PRODUCER" (Mặc định là CUSTOMER)
     private String role = "CUSTOMER";
 
+    // Tên Hợp tác xã / Cơ sở sản xuất (khi đăng ký vai trò PRODUCER)
+    private String producerName;
+
     public RegisterRequest() {}
 
     public String getUsername() {
@@ -74,5 +77,13 @@ public class RegisterRequest {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public String getProducerName() {
+        return producerName;
+    }
+
+    public void setProducerName(String producerName) {
+        this.producerName = producerName;
     }
 }

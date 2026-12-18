@@ -13,6 +13,7 @@ public class UserDto {
     private String fullName;
     private String phone;
     private String avatarUrl;
+    private String producerName;
     private List<String> roles;
 
     public UserDto() {}
@@ -75,6 +76,14 @@ public class UserDto {
 
     public void setAvatarUrl(String avatarUrl) {
         this.avatarUrl = avatarUrl;
+    }
+
+    public String getProducerName() {
+        return producerName;
+    }
+
+    public void setProducerName(String producerName) {
+        this.producerName = producerName;
     }
 
     public List<String> getRoles() {

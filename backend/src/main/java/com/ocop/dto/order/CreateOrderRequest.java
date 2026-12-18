@@ -15,7 +15,7 @@ public class CreateOrderRequest {
 
     private String note;
 
-    private String paymentMethod = "MOCK_VNPAY"; // MOCK_VNPAY, MOCK_MOMO, COD
+    private String paymentMethod = "VNPAY"; // VNPAY, COD
 
     public CreateOrderRequest() {}
 

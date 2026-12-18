@@ -17,7 +17,7 @@ public class Payment {
     private Order order;
 
     @Column(name = "payment_method", nullable = false, length = 30)
-    private String paymentMethod; // MOCK_VNPAY, MOCK_MOMO, COD
+    private String paymentMethod; // VNPAY, COD
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;

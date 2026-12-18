@@ -34,11 +34,11 @@ public class ProductController {
         
         List<Product> products;
         if (starRating != null) {
-            products = productService.getProductsByStar(starRating);
+            products = productService.getPublicProductsByStar(starRating);
         } else if (search != null && !search.trim().isEmpty()) {
-            products = productService.search(search);
+            products = productService.searchPublic(search);
         } else {
-            products = productService.getAllProducts();
+            products = productService.getAllPublicProducts();
         }
 
         return ApiResponse.ok(products, "Lấy danh sách sản phẩm thành công");
@@ -102,8 +102,9 @@ public class ProductController {
             list = productService.getAllProducts();
         }
 
-        // Giới hạn tối đa 4 sản phẩm tiêu biểu nhất để AI đọc cực nhanh và phản hồi tức thì
+        // Giới hạn tối đa 4 sản phẩm tiêu biểu đã duyệt để AI đọc cực nhanh và phản hồi tức thì
         List<AiProductDto> dtoList = list.stream()
+                .filter(productService::isApprovedForPublicStorefront)
                 .limit(4)
                 .map(p -> {
                     String story = p.getCulturalStory();

@@ -13,6 +13,7 @@ import {
 import dayjs from 'dayjs';
 import { ocopApi } from '../api/ocopApi';
 import { useAuth } from '../context/AuthContext';
+import ProductImageUploader from './ProductImageUploader';
 
 const { Title, Text, Paragraph } = Typography;
 const { Search, TextArea } = Input;
@@ -166,7 +167,7 @@ const ProducerProductsModal = ({ open, onClose, onProductChange, embedded = fals
       ocopStarRating: 4,
       stockQuantity: 100,
       unit: 'Hộp',
-      thumbnail: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?w=500',
+      imageUrls: [],
       issuedDate: dayjs().subtract(1, 'month'),
       expiryDate: dayjs().add(3, 'year'),
       issuingAuthority: 'UBND Tỉnh / Hội đồng OCOP Quốc gia',
@@ -177,6 +178,9 @@ const ProducerProductsModal = ({ open, onClose, onProductChange, embedded = fals
   const handleOpenEditModal = (record) => {
     setEditingProduct(record);
     form.resetFields();
+    const existingImages = Array.isArray(record.images) && record.images.length > 0
+      ? record.images.map((img) => img.imageUrl).filter(Boolean).slice(0, 5)
+      : (record.thumbnail ? [record.thumbnail] : []);
     form.setFieldsValue({
       name: record.name,
       categoryId: record.category?.id,
@@ -184,7 +188,7 @@ const ProducerProductsModal = ({ open, onClose, onProductChange, embedded = fals
       stockQuantity: record.stockQuantity,
       unit: record.unit || 'Hộp',
       ocopStarRating: record.ocopStarRating || 4,
-      thumbnail: record.thumbnail,
+      imageUrls: existingImages,
       status: record.status || 'ACTIVE',
       description: record.description,
       culturalStory: record.culturalStory,
@@ -201,6 +205,9 @@ const ProducerProductsModal = ({ open, onClose, onProductChange, embedded = fals
   const handleFormSubmit = async (values) => {
     setFormSubmitting(true);
     try {
+      const imageUrls = Array.isArray(values.imageUrls)
+        ? values.imageUrls.filter(Boolean).slice(0, 5)
+        : [];
       const payload = {
         name: values.name,
         categoryId: Number(values.categoryId),
@@ -210,7 +217,8 @@ const ProducerProductsModal = ({ open, onClose, onProductChange, embedded = fals
         stockQuantity: Number(values.stockQuantity),
         unit: values.unit,
         ocopStarRating: Number(values.ocopStarRating),
-        thumbnail: values.thumbnail,
+        thumbnail: imageUrls[0] || '',
+        imageUrls,
         status: values.status,
         certificateCode: values.certificateCode?.trim() || null,
         issuedDate: values.issuedDate ? values.issuedDate.format('YYYY-MM-DD') : null,
@@ -767,11 +775,18 @@ const ProducerProductsModal = ({ open, onClose, onProductChange, embedded = fals
                     </Row>
 
                     <Form.Item
-                      name="thumbnail"
-                      label="Link hình ảnh đại diện (URL)"
-                      rules={[{ required: true, message: 'Nhập link ảnh sản phẩm' }]}
+                      name="imageUrls"
+                      label="Hình ảnh sản phẩm (Tối đa 5 ảnh)"
+                      rules={[
+                        {
+                          validator: (_, val) =>
+                            Array.isArray(val) && val.length > 0
+                              ? Promise.resolve()
+                              : Promise.reject(new Error('Vui lòng tải lên ít nhất 1 ảnh sản phẩm')),
+                        },
+                      ]}
                     >
-                      <Input placeholder="https://images.unsplash.com/..." />
+                      <ProductImageUploader maxCount={5} />
                     </Form.Item>
 
                     <Form.Item

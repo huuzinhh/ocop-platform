@@ -6,6 +6,11 @@ export const traceApi = {
     return axiosClient.get(`/api/v1/trace/${batchCode}`);
   },
 
+  // Lấy danh sách lô sản xuất công khai của một sản phẩm
+  getPublicBatchesByProduct: (productId) => {
+    return axiosClient.get(`/api/v1/products/${productId}/batches`);
+  },
+
   // Lấy danh sách lô sản xuất của cơ sở đăng nhập
   getBatches: () => {
     return axiosClient.get('/api/v1/batches');

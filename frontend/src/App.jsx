@@ -1,26 +1,55 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import dayjs from 'dayjs';
 import {
-  Layout, Menu, Card, Row, Col, Tag, Typography, Rate, Button,
-  Input, Select, Space, Spin, Alert, message, Avatar, Dropdown, Badge,
-  Modal, Divider, Popconfirm, Empty, List, Timeline, QRCode,
-  Pagination, InputNumber, Tooltip
+  message,
+  Spin,
+  Empty,
+  Timeline,
+  QRCode,
+  Alert,
+  Tag,
 } from 'antd';
 import {
-  ShopOutlined, EnvironmentOutlined, QrcodeOutlined,
-  FileTextOutlined, CheckCircleOutlined, SyncOutlined,
-  SearchOutlined, SafetyCertificateOutlined, UserOutlined,
-  LogoutOutlined, CrownOutlined, StarFilled, ShoppingCartOutlined,
-  PlusCircleOutlined, HistoryOutlined, DeleteOutlined,
-  OrderedListOutlined, CompassOutlined, AuditOutlined, RiseOutlined,
-  AppstoreOutlined, TeamOutlined, FilterOutlined, ClearOutlined,
-  DollarOutlined, SortAscendingOutlined, ThunderboltOutlined, FireOutlined
-} from '@ant-design/icons';
+  ArrowLeft,
+  Star,
+  ShieldCheck,
+  Building2,
+  ScrollText,
+  ShoppingBag,
+  QrCode,
+  Bot,
+  Sparkles,
+  MapPin,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  ShieldAlert,
+  Link2,
+  Search,
+  Lightbulb,
+  ArrowRight,
+  Camera,
+  Package,
+} from 'lucide-react';
 import { ocopApi } from './api/ocopApi';
 import { traceApi } from './api/traceApi';
+import { aiApi } from './api/aiApi';
+import { orderApi } from './api/orderApi';
+import adminApi from './api/adminApi';
 import { useAuth } from './context/AuthContext';
 import { useCart } from './context/CartContext';
+
+import Navbar from './components/home/Navbar';
+import HeroSection from './components/home/HeroSection';
+import TrustPillarsSection from './components/home/TrustPillarsSection';
+import CategoryShowcase from './components/home/CategoryShowcase';
+import AiRecommendationsSection from './components/home/AiRecommendationsSection';
+import CatalogSection from './components/home/CatalogSection';
+import TraceabilityCtaSection from './components/home/TraceabilityCtaSection';
+import Footer from './components/home/Footer';
+
 import AuthModal from './components/AuthModal';
+import ProfileModal from './components/ProfileModal';
 import CartDrawer from './components/CartDrawer';
 import CheckoutModal from './components/CheckoutModal';
 import OrdersModal from './components/OrdersModal';
@@ -36,29 +65,24 @@ import AdminUsersModal from './components/AdminUsersModal';
 import AdminCategoriesModal from './components/AdminCategoriesModal';
 import GisMap from './components/GisMap';
 import ChatBotWidget from './components/ChatBotWidget';
-import adminApi from './api/adminApi';
+import QrScannerModal from './components/QrScannerModal';
+import VnPayResultModal from './components/VnPayResultModal';
 
-const { Header, Content, Footer } = Layout;
-const { Title, Text, Paragraph } = Typography;
-const { Search } = Input;
-const { Option } = Select;
-
-// Hàm lấy màu tag tương ứng với vai trò
-const getRoleBadge = (roles = []) => {
-  if (roles.includes('ROLE_ADMIN')) return { label: 'Admin', color: 'red', icon: <CrownOutlined /> };
-  if (roles.includes('ROLE_PRODUCER')) return { label: 'Nhà sản xuất', color: 'blue', icon: <ShopOutlined /> };
-  return { label: 'Khách hàng', color: 'green', icon: <UserOutlined /> };
-};
+const FALLBACK_PRODUCT_IMG =
+  'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=600&q=80';
 
 function App() {
   const { currentUser, isLoggedIn, logout, isProducer, isAdmin } = useAuth();
   const { cartCount, addToCart } = useCart();
+
+  const catalogRef = useRef(null);
 
   // Navigation State
   const [activeNav, setActiveNav] = useState('home');
 
   // Modal States
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
@@ -71,20 +95,32 @@ function App() {
   const [adminUsersModalOpen, setAdminUsersModalOpen] = useState(false);
   const [adminCategoriesModalOpen, setAdminCategoriesModalOpen] = useState(false);
   const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
-  const [adminViewMode, setAdminViewMode] = useState('dashboard'); // 'dashboard' | 'storefront'
+  const [vnpayModalOpen, setVnpayModalOpen] = useState(false);
+  const [vnpayVerifying, setVnpayVerifying] = useState(false);
+  const [vnpayResult, setVnpayResult] = useState(null);
   const [pendingCertCount, setPendingCertCount] = useState(0);
 
   // Data States
-  const [healthStatus, setHealthStatus] = useState(null);
-  const [healthLoading, setHealthLoading] = useState(true);
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [activeDetailImage, setActiveDetailImage] = useState('');
+  const [buyQuantity, setBuyQuantity] = useState(1);
+
+  // AI Recommendation Engine States
+  const [aiRecommendedProducts, setAiRecommendedProducts] = useState([]);
+  const [aiStrategy, setAiStrategy] = useState({
+    strategy: 'POPULAR_AND_RATING',
+    message: 'Gợi ý đặc sản OCOP tiêu biểu',
+  });
+  const [aiLoading, setAiLoading] = useState(false);
+  const [similarProducts, setSimilarProducts] = useState([]);
+  const [similarLoading, setSimilarLoading] = useState(false);
 
   // Filter & Pagination States
   const [selectedStar, setSelectedStar] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedProvince, setSelectedProvince] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [priceRangePreset, setPriceRangePreset] = useState('ALL');
@@ -98,18 +134,9 @@ function App() {
   const [traceBatchCode, setTraceBatchCode] = useState('BATCH-P001-20260408');
   const [traceResult, setTraceResult] = useState(null);
   const [traceLoading, setTraceLoading] = useState(false);
-
-  const checkSystemHealth = async () => {
-    setHealthLoading(true);
-    try {
-      const res = await ocopApi.checkHealth();
-      if (res && res.success) setHealthStatus(res.data);
-    } catch (err) {
-      setHealthStatus({ status: 'DOWN', error: err.message });
-    } finally {
-      setHealthLoading(false);
-    }
-  };
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [productBatches, setProductBatches] = useState([]);
+  const [batchesLoading, setBatchesLoading] = useState(false);
 
   const loadProducts = async () => {
     setProductsLoading(true);
@@ -144,43 +171,61 @@ function App() {
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [products]);
 
-  // Reset trang về 1 khi bất kỳ điều kiện lọc nào thay đổi
+  // Reset trang về 1 khi điều kiện lọc thay đổi
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedStar, selectedProvince, selectedCategory, priceRangePreset, customMinPrice, customMaxPrice, sortBy]);
+  }, [
+    deferredSearchQuery,
+    selectedStar,
+    selectedProvince,
+    selectedCategory,
+    priceRangePreset,
+    customMinPrice,
+    customMaxPrice,
+    sortBy,
+  ]);
 
-  // Bộ lọc đa tiêu chí (Đặc sản OCOP, Địa điểm, Khoảng giá, Hạng sao, Danh mục, Sắp xếp)
+  // Cập nhật document.title theo từng view SPA
+  useEffect(() => {
+    if (activeNav === 'gis') {
+      document.title = 'Bản đồ vùng trồng GIS | OCOP Việt Nam';
+    } else if (activeNav === 'trace') {
+      document.title = 'Tra cứu nguồn gốc Blockchain QR | OCOP Việt Nam';
+    } else if (activeNav === 'product-detail' && selectedProduct) {
+      document.title = `${selectedProduct.name} | OCOP Việt Nam`;
+    } else {
+      document.title = 'OCOP Việt Nam — Sàn Đặc Sản Bản Địa & Truy Xuất Nguồn Gốc';
+    }
+  }, [activeNav, selectedProduct]);
+
+  // Bộ lọc đa tiêu chí
   const filteredProducts = useMemo(() => {
     let result = [...products];
 
-    // 1. Tìm kiếm từ khóa (Tên sản phẩm, mô tả, tên HTX, tỉnh thành, ngành hàng)
-    if (searchQuery && searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      result = result.filter((p) =>
-        p.name?.toLowerCase().includes(q) ||
-        p.description?.toLowerCase().includes(q) ||
-        p.producer?.name?.toLowerCase().includes(q) ||
-        p.producer?.location?.province?.toLowerCase().includes(q) ||
-        p.category?.name?.toLowerCase().includes(q)
+    if (deferredSearchQuery && deferredSearchQuery.trim()) {
+      const q = deferredSearchQuery.trim().toLowerCase();
+      result = result.filter(
+        (p) =>
+          p.name?.toLowerCase().includes(q) ||
+          p.description?.toLowerCase().includes(q) ||
+          p.producer?.name?.toLowerCase().includes(q) ||
+          p.producer?.location?.province?.toLowerCase().includes(q) ||
+          p.category?.name?.toLowerCase().includes(q)
       );
     }
 
-    // 2. Hạng sao OCOP (3★, 4★, 5★)
     if (selectedStar) {
       result = result.filter((p) => Number(p.ocopStarRating) === Number(selectedStar));
     }
 
-    // 3. Địa điểm / Tỉnh thành
     if (selectedProvince) {
       result = result.filter((p) => p.producer?.location?.province === selectedProvince);
     }
 
-    // 4. Danh mục ngành hàng
     if (selectedCategory) {
       result = result.filter((p) => p.category?.id === selectedCategory);
     }
 
-    // 5. Khoảng giá
     if (priceRangePreset === 'UNDER_100K') {
       result = result.filter((p) => Number(p.price) < 100000);
     } else if (priceRangePreset === '100K_300K') {
@@ -200,7 +245,6 @@ function App() {
       }
     }
 
-    // 6. Sắp xếp
     if (sortBy === 'PRICE_ASC') {
       result.sort((a, b) => Number(a.price) - Number(b.price));
     } else if (sortBy === 'PRICE_DESC') {
@@ -212,15 +256,23 @@ function App() {
     }
 
     return result;
-  }, [products, searchQuery, selectedStar, selectedProvince, selectedCategory, priceRangePreset, customMinPrice, customMaxPrice, sortBy]);
+  }, [
+    products,
+    deferredSearchQuery,
+    selectedStar,
+    selectedProvince,
+    selectedCategory,
+    priceRangePreset,
+    customMinPrice,
+    customMaxPrice,
+    sortBy,
+  ]);
 
-  // Cắt trang sản phẩm
   const paginatedProducts = useMemo(() => {
     const startIndex = (currentPage - 1) * pageSize;
     return filteredProducts.slice(startIndex, startIndex + pageSize);
   }, [filteredProducts, currentPage, pageSize]);
 
-  // Số lượng điều kiện lọc đang bật
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (searchQuery && searchQuery.trim()) count++;
@@ -234,15 +286,23 @@ function App() {
 
   const isFilterActive = activeFilterCount > 0;
 
-  // Dữ liệu sản phẩm gợi ý cá nhân hóa (Personalized Recommendations Slot)
-  // Logic: Tuyển chọn các đặc sản OCOP 5 sao quốc gia và 4 sao tiêu biểu,
-  // Slot này được cấu trúc riêng biệt sẵn sàng tích hợp AI recommendation engine / n8n workflow.
   const recommendedProducts = useMemo(() => {
     if (!products || products.length === 0) return [];
     const fiveStars = products.filter((p) => Number(p.ocopStarRating) === 5);
     if (fiveStars.length >= 4) return fiveStars.slice(0, 4);
     const fourStars = products.filter((p) => Number(p.ocopStarRating) === 4);
     return [...fiveStars, ...fourStars].slice(0, 4);
+  }, [products]);
+
+  const spotlightProduct = useMemo(() => {
+    if (!products || products.length === 0) return null;
+    return (
+      products.find(
+        (p) => Number(p.ocopStarRating) === 5 && p.ocopCertificate?.status === 'APPROVED'
+      ) ||
+      products.find((p) => Number(p.ocopStarRating) === 5) ||
+      products[0]
+    );
   }, [products]);
 
   const handleResetFilters = () => {
@@ -279,17 +339,101 @@ function App() {
     }
   };
 
-  useEffect(() => {
-    checkSystemHealth();
-    loadProducts();
+  const loadAiRecommendations = async () => {
+    setAiLoading(true);
+    try {
+      const userId = currentUser?.id || -1;
+      const res = await aiApi.getUserRecommendations(userId, 4);
+      if (res && res.items && res.items.length > 0) {
+        setAiRecommendedProducts(res.items);
+        setAiStrategy({ strategy: res.strategy, message: res.message });
+      }
+    } catch (err) {
+      console.warn('Lỗi kết nối AI recommendations:', err);
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
-    // Tự động kích hoạt tra cứu nếu người dùng quét mã QR có param ?trace=...
+  const handleOpenProductDetail = async (product) => {
+    setSelectedProduct(product);
+    const firstImg =
+      (Array.isArray(product?.images) && product.images[0]?.imageUrl) ||
+      product?.thumbnail ||
+      FALLBACK_PRODUCT_IMG;
+    setActiveDetailImage(firstImg);
+    setBuyQuantity(1);
+    setActiveNav('product-detail');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    setSimilarLoading(true);
+    setBatchesLoading(true);
+    try {
+      const [simRes, batchesRes] = await Promise.allSettled([
+        aiApi.getSimilarProducts(product.id, 6),
+        traceApi.getPublicBatchesByProduct(product.id),
+      ]);
+      if (simRes.status === 'fulfilled' && simRes.value?.items) {
+        setSimilarProducts(simRes.value.items);
+      } else {
+        setSimilarProducts([]);
+      }
+      if (batchesRes.status === 'fulfilled' && batchesRes.value?.success) {
+        setProductBatches(batchesRes.value.data || []);
+      } else {
+        setProductBatches([]);
+      }
+    } catch {
+      setSimilarProducts([]);
+      setProductBatches([]);
+    } finally {
+      setSimilarLoading(false);
+      setBatchesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    ocopApi.checkHealth().catch(() => {});
+    loadProducts();
+    loadAiRecommendations();
+
     const urlParams = new URLSearchParams(window.location.search);
     const traceParam = urlParams.get('trace');
     if (traceParam) {
       setActiveNav('trace');
       setTraceBatchCode(traceParam);
       handleTraceLookup(traceParam);
+    }
+
+    if (urlParams.has('vnp_ResponseCode') && urlParams.has('vnp_SecureHash')) {
+      const queryStr = window.location.search;
+      setVnpayModalOpen(true);
+      setVnpayVerifying(true);
+      orderApi
+        .verifyVnPayReturn(queryStr)
+        .then((res) => {
+          if (res?.success && res?.data) {
+            setVnpayResult(res.data);
+            if (res.data.success) {
+              loadProducts();
+            }
+          } else {
+            setVnpayResult({
+              success: false,
+              message: res?.message || 'Xác thực thanh toán VNPay thất bại',
+            });
+          }
+        })
+        .catch((err) => {
+          setVnpayResult({
+            success: false,
+            message: err.response?.data?.message || err.message || 'Lỗi xác thực kết quả VNPay',
+          });
+        })
+        .finally(() => {
+          setVnpayVerifying(false);
+          window.history.replaceState({}, '', '/');
+        });
     }
   }, []);
 
@@ -308,6 +452,7 @@ function App() {
 
   useEffect(() => {
     loadCertStats();
+    loadAiRecommendations();
   }, [currentUser]);
 
   const handleLogout = () => {
@@ -315,1196 +460,1141 @@ function App() {
     message.success('Đã đăng xuất thành công');
   };
 
-  const handleAddToCart = async (item) => {
+  const handleAddToCart = async (item, qty = 1) => {
     if (!isLoggedIn) {
       setAuthModalOpen(true);
       message.info('Vui lòng đăng nhập để mua đặc sản OCOP');
       return;
     }
-    await addToCart(item.id, 1);
+    await addToCart(item.id, qty);
   };
 
-  // Mở modal xem chi tiết sản phẩm theo ID (dùng cho Chatbot AI & các liên kết)
-  const handleOpenProductDetailById = async (productId) => {
+  const handleOpenProductDetailById = async (productId, prodInfo) => {
     try {
       const idNum = Number(productId);
-      if (!idNum || isNaN(idNum)) {
-        message.warning('Mã sản phẩm không hợp lệ');
+      let found = null;
+      if (idNum && !isNaN(idNum)) {
+        found = products.find((p) => p.id === idNum);
+      }
+      if (!found && prodInfo && prodInfo.name) {
+        const queryName = prodInfo.name.toLowerCase().trim();
+        found = products.find(
+          (p) =>
+            p.name &&
+            (p.name.toLowerCase().includes(queryName) || queryName.includes(p.name.toLowerCase()))
+        );
+      }
+      if (found) {
+        handleOpenProductDetail(found);
         return;
       }
-      const res = await ocopApi.getProductById(idNum);
-      const product = res?.data || res;
-      if (product && product.id) {
-        setSelectedProduct(product);
-        setDetailModalVisible(true);
-      } else {
-        message.warning('Không tìm thấy thông tin sản phẩm');
+      if (idNum && !isNaN(idNum)) {
+        const res = await ocopApi.getProductById(idNum);
+        const product = res?.data || res;
+        if (product && product.id) {
+          handleOpenProductDetail(product);
+          return;
+        }
       }
+      if (prodInfo && prodInfo.name) {
+        handleOpenProductDetail({
+          id: idNum || Date.now(),
+          name: prodInfo.name,
+          price: prodInfo.price || 0,
+          province: prodInfo.province || '',
+          star: prodInfo.star || 4,
+          unit: prodInfo.unit || 'Sản phẩm',
+          description: prodInfo.description || `Đặc sản OCOP ${prodInfo.name}`,
+          thumbnail: prodInfo.thumbnail || '',
+          rating: prodInfo.star || 5,
+          stockQuantity: 100,
+        });
+        return;
+      }
+      message.warning('Không tìm thấy thông tin sản phẩm');
     } catch (err) {
       console.error('Lỗi khi mở chi tiết sản phẩm:', err);
-      message.error('Không tìm thấy thông tin chi tiết sản phẩm');
+      if (prodInfo && prodInfo.name) {
+        handleOpenProductDetail(prodInfo);
+      } else {
+        message.error('Không tìm thấy thông tin chi tiết sản phẩm');
+      }
     }
   };
 
-  // Menu dropdown khi đã đăng nhập
-  const userMenuItems = currentUser ? [
-    {
-      key: 'info',
-      label: (
-        <div style={{ padding: '4px 0' }}>
-          <div style={{ fontWeight: 'bold' }}>{currentUser.fullName}</div>
-          <div style={{ fontSize: 12, color: '#888' }}>{currentUser.email}</div>
-        </div>
-      ),
-      disabled: true,
-    },
-    { type: 'divider' },
-    ...(isAdmin() ? [
-      {
-        key: 'admin-dashboard-center',
-        label: <b style={{ color: '#d32f2f' }}>Trang Chủ Quản Trị Hệ Thống (Dashboard) 👑</b>,
-        icon: <CrownOutlined style={{ color: '#d32f2f' }} />,
-        onClick: () => setAdminViewMode('dashboard'),
-      },
-    ] : [
-      {
-        key: 'orders',
-        label: 'Đơn hàng của tôi',
-        icon: <HistoryOutlined />,
-        onClick: () => setOrdersModalOpen(true),
-      },
-    ]),
-    ...(isProducer() || isAdmin() ? [
-      {
-        key: 'producer-dashboard',
-        label: isAdmin() ? 'Dashboard Thống kê toàn sàn (Admin)' : 'Thống kê & Hiệu quả bán hàng cơ sở',
-        icon: <RiseOutlined />,
-        onClick: () => (isAdmin() ? setAdminViewMode('dashboard') : setProducerDashboardModalOpen(true)),
-      },
-      {
-        key: 'producer-products',
-        label: isAdmin() ? 'Quản lý toàn bộ sản phẩm (Admin)' : 'Quản lý sản phẩm & tồn kho cơ sở',
-        icon: <ShopOutlined />,
-        onClick: () => setProducerProductsModalOpen(true),
-      },
-      {
-        key: 'producer-batches',
-        label: 'Quản lý Lô sản xuất & Mã QR Blockchain',
-        icon: <QrcodeOutlined />,
-        onClick: () => setProducerBatchesModalOpen(true),
-      },
-      {
-        key: 'admin-orders',
-        label: isAdmin() ? 'Quản lý toàn bộ đơn hàng (Admin)' : 'Quản lý đơn hàng (Cơ sở sản xuất)',
-        icon: <OrderedListOutlined />,
-        onClick: () => setAdminOrdersModalOpen(true),
-      },
-      {
-        key: 'create-product',
-        label: 'Đăng bán sản phẩm OCOP',
-        icon: <PlusCircleOutlined />,
-        onClick: () => setCreateProductOpen(true),
-      },
-      ...(isAdmin() ? [
-        {
-          key: 'admin-certs',
-          label: (
-            <span>
-              Thẩm định Chứng nhận OCOP{' '}
-              {pendingCertCount > 0 && (
-                <Badge count={pendingCertCount} size="small" style={{ backgroundColor: '#fa8c16' }} />
-              )}
-            </span>
-          ),
-          icon: <SafetyCertificateOutlined style={{ color: '#52c41a' }} />,
-          onClick: () => setAdminCertificatesModalOpen(true),
-        },
-        {
-          key: 'admin-users',
-          label: 'Quản lý Người dùng & Cơ sở sản xuất',
-          icon: <TeamOutlined style={{ color: '#1890ff' }} />,
-          onClick: () => setAdminUsersModalOpen(true),
-        },
-        {
-          key: 'admin-categories',
-          label: 'Quản lý Danh mục Ngành hàng OCOP',
-          icon: <AppstoreOutlined style={{ color: '#1b5e20' }} />,
-          onClick: () => setAdminCategoriesModalOpen(true),
-        },
-      ] : [])
-    ] : []),
-    {
-      key: 'swagger',
-      label: 'Swagger API Docs',
-      icon: <FileTextOutlined />,
-      onClick: () => window.open('http://localhost:8080/swagger-ui.html', '_blank'),
-    },
-    { type: 'divider' },
-    {
-      key: 'logout',
-      label: 'Đăng xuất',
-      icon: <LogoutOutlined />,
-      danger: true,
-      onClick: handleLogout,
-    },
-  ] : [];
+  const handleScrollToCatalog = () => {
+    catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
-  const roleBadge = currentUser ? getRoleBadge(currentUser.roles) : null;
+  const handleQuickTraceFromHero = (code) => {
+    setTraceBatchCode(code);
+    setActiveNav('trace');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    handleTraceLookup(code);
+  };
 
-  // NẾU LÀ ADMIN VÀ ĐANG Ở CHẾ ĐỘ DASHBOARD: DASHBOARD LÀ TRANG CHỦ MẶC ĐỊNH CỦA ADMIN
-  if (isLoggedIn && isAdmin() && adminViewMode === 'dashboard') {
-    return (
-      <>
-        <AdminDashboardView
-          onSwitchToStorefront={() => setAdminViewMode('storefront')}
-        />
-      </>
-    );
+  // Nếu là Admin: Dashboard là giao diện quản trị duy nhất của Admin
+  if (isLoggedIn && isAdmin()) {
+    return <AdminDashboardView />;
   }
 
   return (
-    <Layout style={{ minHeight: '100vh', background: '#f5f7fa' }}>
-      {/* HEADER */}
-      <Header style={{
-        background: '#1b5e20', display: 'flex', alignItems: 'center',
-        justifyContent: 'space-between', padding: '0 40px',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.15)', position: 'sticky', top: 0, zIndex: 1000
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }} onClick={() => setActiveNav('home')}>
-          <SafetyCertificateOutlined style={{ fontSize: 28, color: '#ffd54f' }} />
-          <div>
-            <Title level={4} style={{ color: '#fff', margin: 0, lineHeight: 1.2 }}>
-              OCOP VIỆT NAM
-            </Title>
-            <Text style={{ color: '#c8e6c9', fontSize: 11 }}>
-              Sàn TMĐT & Truy xuất nguồn gốc đặc sản vùng miền
-            </Text>
-          </div>
-        </div>
+    <div className="flex min-h-screen flex-col bg-[#F7FAF8] text-slate-900">
+      <Navbar
+        activeNav={activeNav}
+        onSelectNav={(key) => {
+          setActiveNav(key);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        currentUser={currentUser}
+        isLoggedIn={isLoggedIn}
+        isProducer={isProducer}
+        isAdmin={isAdmin}
+        cartCount={cartCount}
+        pendingCertCount={pendingCertCount}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenCart={() => setCartDrawerOpen(true)}
+        onOpenOrders={() => setOrdersModalOpen(true)}
+        onOpenProfile={() => setProfileModalOpen(true)}
+        onLogout={handleLogout}
+        onOpenCreateProduct={() => setCreateProductOpen(true)}
+        onOpenProducerDashboard={() => setProducerDashboardModalOpen(true)}
+        onOpenProducerProducts={() => setProducerProductsModalOpen(true)}
+        onOpenProducerBatches={() => setProducerBatchesModalOpen(true)}
+        onOpenAdminOrders={() => setAdminOrdersModalOpen(true)}
+        onOpenAdminCerts={() => setAdminCertificatesModalOpen(true)}
+        onOpenAdminUsers={() => setAdminUsersModalOpen(true)}
+        onOpenAdminCategories={() => setAdminCategoriesModalOpen(true)}
+      />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <Menu
-            theme="dark"
-            mode="horizontal"
-            selectedKeys={[activeNav]}
-            onClick={(e) => setActiveNav(e.key)}
-            style={{ background: 'transparent' }}
-            items={[
-              { key: 'home', icon: <ShopOutlined />, label: 'Sản phẩm OCOP' },
-              { key: 'gis', icon: <EnvironmentOutlined />, label: 'Bản đồ GIS' },
-              { key: 'trace', icon: <QrcodeOutlined />, label: 'Truy xuất QR' },
-            ]}
-          />
-
-          {/* Nút Quản lý & Đăng sản phẩm cho Producer / Admin */}
-          {isLoggedIn && (isProducer() || isAdmin()) && (
-            <Space size={6}>
-              {isAdmin() && (
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<CrownOutlined />}
-                  onClick={() => setAdminViewMode('dashboard')}
-                  style={{
-                    background: '#d32f2f',
-                    borderColor: '#b71c1c',
-                    fontWeight: 'bold',
-                    boxShadow: '0 2px 6px rgba(211,47,47,0.4)',
-                  }}
-                >
-                  Về Trang Chủ Admin 👑
-                </Button>
-              )}
-              <Button
-                size="small"
-                icon={<RiseOutlined />}
-                onClick={() => (isAdmin() ? setAdminViewMode('dashboard') : setProducerDashboardModalOpen(true))}
-                style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)', fontWeight: 'bold' }}
-              >
-                {isAdmin() ? 'KPI Toàn Sàn' : 'Thống kê'}
-              </Button>
-              <Button
-                size="small"
-                icon={<ShopOutlined />}
-                onClick={() => setProducerProductsModalOpen(true)}
-                style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)', fontWeight: 'bold' }}
-              >
-                Sản phẩm
-              </Button>
-              <Button
-                size="small"
-                icon={<QrcodeOutlined />}
-                onClick={() => setProducerBatchesModalOpen(true)}
-                style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)', fontWeight: 'bold' }}
-              >
-                Lô & QR
-              </Button>
-              <Button
-                size="small"
-                icon={<OrderedListOutlined />}
-                onClick={() => setAdminOrdersModalOpen(true)}
-                style={{ background: 'rgba(255,255,255,0.2)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)', fontWeight: 'bold' }}
-              >
-                Đơn hàng
-              </Button>
-
-              {/* Admin-only: collapse 3 management buttons into 1 Dropdown */}
-              {isAdmin() && (
-                <Dropdown
-                  menu={{
-                    items: [
-                      {
-                        key: 'dashboard',
-                        icon: <CrownOutlined style={{ color: '#d32f2f' }} />,
-                        label: <b>Trang Chủ Điều Hành (Dashboard)</b>,
-                        onClick: () => setAdminViewMode('dashboard'),
-                      },
-                      { type: 'divider' },
-                      {
-                        key: 'certs',
-                        icon: <SafetyCertificateOutlined />,
-                        label: (
-                          <Space>
-                            Thẩm định Chứng nhận OCOP
-                            {pendingCertCount > 0 && (
-                              <Badge count={pendingCertCount} style={{ backgroundColor: '#fa8c16' }} />
-                            )}
-                          </Space>
-                        ),
-                        onClick: () => setAdminCertificatesModalOpen(true),
-                      },
-                      {
-                        key: 'users',
-                        icon: <TeamOutlined />,
-                        label: 'Quản lý Người dùng & HTX',
-                        onClick: () => setAdminUsersModalOpen(true),
-                      },
-                      {
-                        key: 'categories',
-                        icon: <AppstoreOutlined />,
-                        label: 'Quản lý Danh mục Ngành hàng',
-                        onClick: () => setAdminCategoriesModalOpen(true),
-                      },
-                    ],
-                  }}
-                  trigger={['click']}
-                  placement="bottomRight"
-                >
-                  <Badge count={pendingCertCount} offset={[-4, 4]} style={{ backgroundColor: '#fa8c16' }}>
-                    <Button
-                      size="small"
-                      icon={<CrownOutlined />}
-                      style={{ background: '#d32f2f', color: '#fff', border: '1px solid #ef5350', fontWeight: 'bold' }}
-                    >
-                      Quản trị ▾
-                    </Button>
-                  </Badge>
-                </Dropdown>
-              )}
-
-              <Button
-                size="small"
-                type="primary"
-                icon={<PlusCircleOutlined />}
-                onClick={() => setCreateProductOpen(true)}
-                style={{ background: '#2e7d32', borderColor: '#4caf50', fontWeight: 'bold' }}
-              >
-                Đăng SP
-              </Button>
-            </Space>
-          )}
-
-          {/* Icon Giỏ hàng kèm Badge số lượng (Chỉ dành cho Khách hàng / Người mua sắm) */}
-          {!isAdmin() && (
-            <Badge count={cartCount} showZero={false} offset={[-2, 2]}>
-              <Button
-                shape="circle"
-                icon={<ShoppingCartOutlined style={{ fontSize: 20, color: '#1b5e20' }} />}
-                onClick={() => setCartDrawerOpen(true)}
-                style={{ background: '#ffd54f', border: 'none' }}
-                title="Xem giỏ hàng OCOP"
-              />
-            </Badge>
-          )}
-
-          {/* Khu vực Người dùng */}
-          {isLoggedIn ? (
-            <Dropdown menu={{ items: userMenuItems }} trigger={['click']} placement="bottomRight">
-              <Space style={{ cursor: 'pointer', padding: '4px 8px',
-                background: 'rgba(255,255,255,0.1)', borderRadius: 8 }}>
-                <Avatar size={32} style={{ background: '#ffd54f', color: '#1b5e20', fontWeight: 'bold' }}>
-                  {currentUser.fullName?.charAt(0).toUpperCase()}
-                </Avatar>
-                <div style={{ lineHeight: 1.2 }}>
-                  <div style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>
-                    {currentUser.fullName}
-                  </div>
-                  <Tag color={roleBadge.color} icon={roleBadge.icon} style={{ fontSize: 10, margin: 0 }}>
-                    {roleBadge.label}
-                  </Tag>
-                </div>
-              </Space>
-            </Dropdown>
-          ) : (
-            <Button
-              type="primary"
-              icon={<UserOutlined />}
-              onClick={() => setAuthModalOpen(true)}
-              style={{ background: '#ffd54f', color: '#1b5e20', border: 'none',
-                fontWeight: 'bold', borderRadius: 8 }}
-            >
-              Đăng nhập
-            </Button>
-          )}
-        </div>
-      </Header>
-
-      {/* CONTENT */}
-      <Content style={{ padding: '24px 32px', maxWidth: 1400, margin: '0 auto', width: '100%' }}>
-        {/* BANNER TRẠNG THÁI HỆ THỐNG */}
-        <Card size="small" style={{ marginBottom: 24, borderRadius: 8,
-          border: '1px solid #b7eb8f', background: '#f6ffed' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            flexWrap: 'wrap', gap: 12 }}>
-            <Space size="middle">
-              <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 20 }} />
-              <div>
-                <Text strong style={{ color: '#274916' }}>Trạng thái hệ thống OCOP Việt Nam:</Text>
-                <div style={{ fontSize: 13, color: '#389e0d' }}>
-                  {healthLoading ? <Spin size="small" /> :
-                    healthStatus?.status === 'UP' ? (
-                      <span>
-                        Backend: <b>UP (Port 8080)</b> | DB: <b>{healthStatus.database}</b> |
-                        Giỏ hàng & Đơn hàng: <b>Sẵn sàng ✓</b> |
-                        User: <b>{isLoggedIn ? `${currentUser.fullName} (${currentUser.roles?.join(', ')})` : 'Chưa đăng nhập'}</b>
-                      </span>
-                    ) : (
-                      <span style={{ color: '#cf1322' }}>Backend DOWN — Chạy lại: cd backend && .\mvnw.cmd spring-boot:run</span>
-                    )
-                  }
-                </div>
-              </div>
-            </Space>
-            <Button size="small" icon={<SyncOutlined spin={healthLoading} />}
-              onClick={checkSystemHealth}>Kiểm tra</Button>
-          </div>
-        </Card>
-
-        {/* TAB 1: SẢN PHẨM OCOP (E-COMMERCE) */}
+      <main id="main-content" className="flex-1" tabIndex={-1}>
+        {/* VIEW 1: HOMEPAGE STOREFRONT */}
         {activeNav === 'home' && (
-          <div>
-            {/* TIÊU ĐỀ & MÔ TẢ TRANG CHỦ */}
-            <div style={{ marginBottom: 20 }}>
-              <Title level={2} style={{ margin: 0, color: '#1b5e20', fontWeight: 800 }}>
-                Đặc Sản OCOP Vùng Miền Việt Nam
-              </Title>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                Khám phá và kết nối trực tiếp với các Hợp tác xã, nông sản và làng nghề truyền thống đạt chuẩn 3★ – 5★
-              </Text>
+          <>
+            <HeroSection
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onScrollToCatalog={handleScrollToCatalog}
+              onQuickTrace={handleQuickTraceFromHero}
+              onNavigateGis={() => {
+                setActiveNav('gis');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              spotlightProduct={spotlightProduct}
+              onOpenProductDetail={handleOpenProductDetail}
+              totalProductsCount={products.length}
+              totalProvincesCount={availableProvinces.length}
+            />
+
+            <TrustPillarsSection />
+
+            <CategoryShowcase
+              categories={availableCategories}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+              selectedStar={selectedStar}
+              onSelectStar={setSelectedStar}
+              onScrollToCatalog={handleScrollToCatalog}
+            />
+
+            <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-10">
+              <AiRecommendationsSection
+                items={
+                  aiRecommendedProducts.length > 0 ? aiRecommendedProducts : recommendedProducts
+                }
+                aiStrategy={aiStrategy}
+                loading={aiLoading && productsLoading}
+                onOpenProductDetail={handleOpenProductDetail}
+              />
             </div>
 
-            {/* BỐ CỤC 2 CỘT: THANH LỌC BÊN TRÁI & KHU VỰC SẢN PHẨM BÊN PHẢI */}
-            <Row gutter={[24, 24]}>
-              {/* CỘT TRÁI: THANH BỘ LỌC (SIDEBAR FILTER) */}
-              <Col xs={24} lg={6}>
-                <div style={{ position: 'sticky', top: 80 }}>
-                  <Card
-                    style={{
-                      borderRadius: 14,
-                      border: '1px solid #e2e8f0',
-                      boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-                      background: '#ffffff',
-                    }}
-                    styles={{ body: { padding: '20px 18px' } }}
-                  >
-                    {/* Header Bộ lọc */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, paddingBottom: 12, borderBottom: '1px solid #f1f5f9' }}>
-                      <Space size={8}>
-                        <FilterOutlined style={{ color: '#166534', fontSize: 18 }} />
-                        <span style={{ fontWeight: 800, fontSize: 16, color: '#0f172a' }}>
-                          Bộ Lọc Tìm Kiếm
-                        </span>
-                      </Space>
-                      {isFilterActive && (
-                        <Button
-                          type="link"
-                          size="small"
-                          danger
-                          icon={<ClearOutlined />}
-                          onClick={handleResetFilters}
-                          style={{ padding: 0, fontSize: 12, fontWeight: 600 }}
-                        >
-                          Đặt lại ({activeFilterCount})
-                        </Button>
-                      )}
-                    </div>
+            <CatalogSection
+              catalogRef={catalogRef}
+              productsLoading={productsLoading}
+              filteredProducts={filteredProducts}
+              paginatedProducts={paginatedProducts}
+              availableCategories={availableCategories}
+              availableProvinces={availableProvinces}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              selectedCategory={selectedCategory}
+              setSelectedCategory={setSelectedCategory}
+              selectedProvince={selectedProvince}
+              setSelectedProvince={setSelectedProvince}
+              selectedStar={selectedStar}
+              setSelectedStar={setSelectedStar}
+              priceRangePreset={priceRangePreset}
+              setPriceRangePreset={setPriceRangePreset}
+              customMinPrice={customMinPrice}
+              setCustomMinPrice={setCustomMinPrice}
+              customMaxPrice={customMaxPrice}
+              setCustomMaxPrice={setCustomMaxPrice}
+              sortBy={sortBy}
+              setSortBy={setSortBy}
+              currentPage={currentPage}
+              setCurrentPage={setCurrentPage}
+              pageSize={pageSize}
+              setPageSize={setPageSize}
+              activeFilterCount={activeFilterCount}
+              isFilterActive={isFilterActive}
+              onResetFilters={handleResetFilters}
+              isAdminUser={isAdmin()}
+              onOpenProductDetail={handleOpenProductDetail}
+              onAddToCart={(item) => handleAddToCart(item, 1)}
+            />
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                      {/* 1. Tìm kiếm từ khóa */}
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                          🔍 Từ khóa tìm kiếm
+            <TraceabilityCtaSection
+              onNavigateTrace={() => {
+                setActiveNav('trace');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onNavigateGis={() => {
+                setActiveNav('gis');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          </>
+        )}
+
+        {/* VIEW 2: FULL-PAGE PRODUCT DETAIL */}
+        {activeNav === 'product-detail' && selectedProduct && (
+          <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveNav('home')}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 shadow-xs transition-colors hover:bg-emerald-50"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Quay lại danh mục sản phẩm</span>
+              </button>
+
+              <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-500">
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('home')}
+                  className="cursor-pointer font-semibold text-emerald-700 hover:underline"
+                >
+                  Trang chủ
+                </button>
+                <span>/</span>
+                <span>
+                  {selectedProduct.category?.name ||
+                    selectedProduct.category_name ||
+                    'Đặc sản OCOP'}
+                </span>
+                <span>/</span>
+                <span className="font-bold text-slate-900">{selectedProduct.name}</span>
+              </nav>
+            </div>
+
+            <div className="mb-8 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm sm:p-8">
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+                {/* LEFT: IMAGE GALLERY + CERT + PRODUCER */}
+                <div className="lg:col-span-5 space-y-4">
+                  {(() => {
+                    const rawList = [];
+                    if (Array.isArray(selectedProduct.images)) {
+                      selectedProduct.images.forEach((img) => {
+                        if (img?.imageUrl && !rawList.includes(img.imageUrl)) {
+                          rawList.push(img.imageUrl);
+                        }
+                      });
+                    }
+                    if (selectedProduct.thumbnail && !rawList.includes(selectedProduct.thumbnail)) {
+                      rawList.unshift(selectedProduct.thumbnail);
+                    }
+                    const gallery = rawList.length > 0 ? rawList.slice(0, 5) : [FALLBACK_PRODUCT_IMG];
+                    const mainImg = activeDetailImage || gallery[0];
+
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-emerald-50 border border-slate-100">
+                          <img
+                            src={mainImg}
+                            alt={selectedProduct.name}
+                            onError={(e) => {
+                              e.currentTarget.src = FALLBACK_PRODUCT_IMG;
+                            }}
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute right-3.5 top-3.5 inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1 text-xs font-extrabold text-white shadow-sm">
+                            <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                            <span>
+                              OCOP{' '}
+                              {selectedProduct.ocopStarRating ||
+                                selectedProduct.ocop_star_rating ||
+                                4}{' '}
+                              Sao
+                            </span>
+                          </span>
                         </div>
-                        <Search
-                          placeholder="Tên đặc sản, HTX..."
-                          allowClear
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          style={{ width: '100%' }}
-                        />
-                      </div>
 
-                      {/* 2. Địa điểm / Tỉnh thành */}
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                          📍 Địa phương / Tỉnh thành
-                        </div>
-                        <Select
-                          placeholder="Tất cả tỉnh thành"
-                          allowClear
-                          showSearch
-                          optionFilterProp="children"
-                          value={selectedProvince}
-                          onChange={(v) => setSelectedProvince(v || null)}
-                          style={{ width: '100%' }}
-                          suffixIcon={<EnvironmentOutlined style={{ color: '#166534' }} />}
-                        >
-                          {availableProvinces.map((prov) => (
-                            <Option key={prov} value={prov}>
-                              {prov}
-                            </Option>
-                          ))}
-                        </Select>
-                      </div>
-
-                      {/* 3. Khoảng giá */}
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                          💰 Khoảng giá sản phẩm
-                        </div>
-                        <Select
-                          value={priceRangePreset}
-                          onChange={(v) => setPriceRangePreset(v)}
-                          style={{ width: '100%' }}
-                          suffixIcon={<DollarOutlined style={{ color: '#b45309' }} />}
-                        >
-                          <Option value="ALL">Tất cả mức giá</Option>
-                          <Option value="UNDER_100K">Dưới 100.000 đ</Option>
-                          <Option value="100K_300K">100.000 đ - 300.000 đ</Option>
-                          <Option value="300K_500K">300.000 đ - 500.000 đ</Option>
-                          <Option value="500K_1M">500.000 đ - 1.000.000 đ</Option>
-                          <Option value="OVER_1M">Trên 1.000.000 đ</Option>
-                          <Option value="CUSTOM">Tùy chỉnh khoảng giá...</Option>
-                        </Select>
-
-                        {/* Ô nhập giá Min-Max tùy chỉnh */}
-                        {priceRangePreset === 'CUSTOM' && (
-                          <div style={{ marginTop: 8, display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <InputNumber
-                              placeholder="Từ (đ)"
-                              value={customMinPrice}
-                              onChange={setCustomMinPrice}
-                              formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                              parser={(val) => val ? val.replace(/\$\s?|(,*)/g, '') : ''}
-                              style={{ width: '50%' }}
-                              min={0}
-                            />
-                            <span style={{ color: '#94a3b8' }}>-</span>
-                            <InputNumber
-                              placeholder="Đến (đ)"
-                              value={customMaxPrice}
-                              onChange={setCustomMaxPrice}
-                              formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                              parser={(val) => val ? val.replace(/\$\s?|(,*)/g, '') : ''}
-                              style={{ width: '50%' }}
-                              min={0}
-                            />
+                        {gallery.length > 1 && (
+                          <div className="grid grid-cols-5 gap-2">
+                            {gallery.map((imgUrl, idx) => {
+                              const isCurrent = imgUrl === mainImg;
+                              return (
+                                <button
+                                  key={`${imgUrl}-${idx}`}
+                                  type="button"
+                                  onClick={() => setActiveDetailImage(imgUrl)}
+                                  aria-label={`Xem ảnh ${idx + 1} của ${selectedProduct.name}`}
+                                  className={`aspect-square cursor-pointer overflow-hidden rounded-xl border transition-all ${
+                                    isCurrent
+                                      ? 'border-emerald-600 ring-2 ring-emerald-500/25'
+                                      : 'border-slate-200 opacity-80 hover:opacity-100 hover:border-emerald-300'
+                                  }`}
+                                >
+                                  <img
+                                    src={imgUrl}
+                                    alt={`${selectedProduct.name} - ảnh ${idx + 1}`}
+                                    onError={(e) => {
+                                      e.currentTarget.src = FALLBACK_PRODUCT_IMG;
+                                    }}
+                                    className="h-full w-full object-cover"
+                                  />
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
+                    );
+                  })()}
 
-                      {/* 4. Hạng sao OCOP */}
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                          ⭐ Hạng sao OCOP
+                  {selectedProduct.ocopCertificate && (() => {
+                    const certStatus = selectedProduct.ocopCertificate.status || 'PENDING';
+                    const statusConfig = {
+                      APPROVED: {
+                        boxClass: 'border-emerald-200 bg-emerald-50/70',
+                        titleClass: 'text-emerald-900',
+                        iconClass: 'text-emerald-600',
+                        pillClass: 'border-emerald-200 bg-white text-emerald-700',
+                        label: 'Đã thẩm định',
+                        StatusIcon: CheckCircle2,
+                      },
+                      PENDING: {
+                        boxClass: 'border-amber-200 bg-amber-50/70',
+                        titleClass: 'text-amber-950',
+                        iconClass: 'text-amber-600',
+                        pillClass: 'border-amber-200 bg-white text-amber-800',
+                        label: 'Chờ Admin thẩm định',
+                        StatusIcon: Clock,
+                      },
+                      REJECTED: {
+                        boxClass: 'border-rose-200 bg-rose-50/70',
+                        titleClass: 'text-rose-950',
+                        iconClass: 'text-rose-600',
+                        pillClass: 'border-rose-200 bg-white text-rose-700',
+                        label: 'Từ chối thẩm định',
+                        StatusIcon: ShieldAlert,
+                      },
+                      EXPIRED: {
+                        boxClass: 'border-slate-200 bg-slate-50',
+                        titleClass: 'text-slate-900',
+                        iconClass: 'text-slate-500',
+                        pillClass: 'border-slate-200 bg-white text-slate-700',
+                        label: 'Hết hiệu lực',
+                        StatusIcon: AlertTriangle,
+                      },
+                    }[certStatus] || {
+                      boxClass: 'border-amber-200 bg-amber-50/70',
+                      titleClass: 'text-amber-950',
+                      iconClass: 'text-amber-600',
+                      pillClass: 'border-amber-200 bg-white text-amber-800',
+                      label: 'Chờ thẩm định',
+                      StatusIcon: Clock,
+                    };
+                    const StatusIcon = statusConfig.StatusIcon;
+
+                    return (
+                      <div className={`rounded-2xl border p-4 ${statusConfig.boxClass}`}>
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className={`flex items-center gap-2 text-xs font-bold ${statusConfig.titleClass}`}>
+                            <ShieldCheck className={`h-4 w-4 shrink-0 ${statusConfig.iconClass}`} aria-hidden="true" />
+                            <span>Hồ sơ OCOP: {selectedProduct.ocopCertificate.certificateCode}</span>
+                          </div>
+                          <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusConfig.pillClass}`}>
+                            <StatusIcon className="h-3 w-3" aria-hidden="true" />
+                            <span>{statusConfig.label}</span>
+                          </span>
                         </div>
-                        <Select
-                          placeholder="Tất cả hạng sao"
-                          allowClear
-                          value={selectedStar}
-                          onChange={(v) => setSelectedStar(v || null)}
-                          style={{ width: '100%' }}
-                        >
-                          <Option value={5}>⭐⭐⭐⭐⭐ 5 Sao Quốc gia</Option>
-                          <Option value={4}>⭐⭐⭐⭐ 4 Sao Tỉnh</Option>
-                          <Option value={3}>⭐⭐⭐ 3 Sao Tỉnh</Option>
-                        </Select>
+                        <div className="space-y-1 text-xs text-slate-600">
+                          <div>
+                            <strong className="text-slate-800">Cơ quan cấp:</strong>{' '}
+                            {selectedProduct.ocopCertificate.issuingAuthority || 'UBND Tỉnh'}
+                          </div>
+                          <div>
+                            <strong className="text-slate-800">Hiệu lực đến:</strong>{' '}
+                            {selectedProduct.ocopCertificate.expiryDate
+                              ? dayjs(selectedProduct.ocopCertificate.expiryDate).format('DD/MM/YYYY')
+                              : '2028'}
+                          </div>
+                          {certStatus === 'REJECTED' && selectedProduct.ocopCertificate.rejectionReason && (
+                            <div className="mt-1 rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                              Lý do: {selectedProduct.ocopCertificate.rejectionReason}
+                            </div>
+                          )}
+                        </div>
                       </div>
+                    );
+                  })()}
 
-                      {/* 5. Ngành hàng OCOP */}
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                      <Building2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                      <span>Hợp Tác Xã / Cơ Sở Sản Xuất</span>
+                    </div>
+                    <div className="mt-2 space-y-1 text-xs text-slate-600">
+                      <div className="font-bold text-slate-900 text-sm">
+                        {selectedProduct.producer?.name || 'Hợp tác xã OCOP Việt Nam'}
+                      </div>
                       <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                          🏷️ Ngành hàng OCOP
+                        <strong className="text-slate-800">Xuất xứ:</strong>{' '}
+                        {selectedProduct.producer?.location?.addressDetail ||
+                          selectedProduct.producer?.location?.address ||
+                          'Việt Nam'}
+                        ,{' '}
+                        {selectedProduct.producer?.location?.province || selectedProduct.province}
+                      </div>
+                      {selectedProduct.producer?.phone && (
+                        <div>
+                          <strong className="text-slate-800">Hotline:</strong>{' '}
+                          {selectedProduct.producer.phone}
                         </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <Tag.CheckableTag
-                            checked={selectedCategory === null}
-                            onChange={() => setSelectedCategory(null)}
-                            style={{ borderRadius: 12, padding: '3px 10px', fontSize: 12, margin: 0 }}
-                          >
-                            Tất cả
-                          </Tag.CheckableTag>
-                          {availableCategories.map((c) => (
-                            <Tag.CheckableTag
-                              key={c.id}
-                              checked={selectedCategory === c.id}
-                              onChange={(checked) => setSelectedCategory(checked ? c.id : null)}
-                              style={{ borderRadius: 12, padding: '3px 10px', fontSize: 12, margin: 0 }}
-                            >
-                              {c.name}
-                            </Tag.CheckableTag>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* RIGHT: DETAILS + STORY + CART ACTIONS */}
+                <div className="lg:col-span-7 flex flex-col justify-between space-y-5">
+                  <div className="space-y-4">
+                    <div>
+                      <span className="inline-block rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                        {selectedProduct.category?.name ||
+                          selectedProduct.category_name ||
+                          'Đặc sản Quốc Gia'}
+                      </span>
+                      <h1 className="mt-2.5 font-heading text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                        {selectedProduct.name}
+                      </h1>
+                      <div className="mt-2 flex flex-wrap items-center gap-3">
+                        <div className="flex items-center gap-0.5">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star
+                              key={i}
+                              className={`h-4 w-4 ${
+                                i <
+                                Number(
+                                  selectedProduct.ocopStarRating ||
+                                    selectedProduct.ocop_star_rating ||
+                                    4
+                                )
+                                  ? 'fill-amber-400 text-amber-400'
+                                  : 'fill-slate-200 text-slate-200'
+                              }`}
+                              aria-hidden="true"
+                            />
                           ))}
                         </div>
-                      </div>
-
-                      {/* 6. Sắp xếp kết quả */}
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                          ↕️ Sắp xếp kết quả
-                        </div>
-                        <Select
-                          value={sortBy}
-                          onChange={(v) => setSortBy(v)}
-                          style={{ width: '100%' }}
-                        >
-                          <Option value="DEFAULT">Mặc định (Nổi bật)</Option>
-                          <Option value="PRICE_ASC">Giá: Thấp đến cao</Option>
-                          <Option value="PRICE_DESC">Giá: Cao đến thấp</Option>
-                          <Option value="STAR_DESC">Hạng sao cao nhất</Option>
-                          <Option value="NEWEST">Mới cập nhật</Option>
-                        </Select>
+                        <span className="text-xs font-medium text-slate-500">
+                          Đạt chuẩn OCOP{' '}
+                          {selectedProduct.ocopStarRating || selectedProduct.ocop_star_rating || 4}{' '}
+                          Sao cấp Tỉnh / Trung ương
+                        </span>
                       </div>
                     </div>
-                  </Card>
-                </div>
-              </Col>
 
-              {/* CỘT PHẢI: GỢI Ý CÁ NHÂN HÓA + DANH MỤC SẢN PHẨM PHÂN TRANG */}
-              <Col xs={24} lg={18}>
-                {/* ======================================================== */}
-                {/* PHẦN 1: KHU VỰC GỢI Ý CÁ NHÂN HÓA (RECOMMENDATION SLOT) */}
-                {/* ======================================================== */}
-                <Card
-                  style={{
-                    marginBottom: 24,
-                    borderRadius: 14,
-                    border: '1px solid #bbf7d0',
-                    background: 'linear-gradient(135deg, #f0fdf4 0%, #ffffff 50%, #fefce8 100%)',
-                    boxShadow: '0 2px 10px rgba(22, 101, 52, 0.05)',
-                    overflow: 'hidden',
-                  }}
-                  styles={{ body: { padding: '18px 20px' } }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
-                    <Space size={10}>
-                      <div
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 8,
-                          background: 'linear-gradient(135deg, #16a34a, #15803d)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#ffd54f',
-                          fontSize: 16,
-                          boxShadow: '0 2px 6px rgba(22, 163, 74, 0.3)',
-                        }}
-                      >
-                        <ThunderboltOutlined />
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-heading text-3xl font-extrabold text-orange-600 tabular-nums">
+                          {Number(selectedProduct.price || 0).toLocaleString('vi-VN')} đ
+                        </span>
+                        <span className="text-sm font-medium text-slate-500">
+                          / {selectedProduct.unit || 'Sản phẩm'}
+                        </span>
                       </div>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontWeight: 800, fontSize: 16, color: '#166534' }}>
-                            Gợi Ý Dành Riêng Cho Bạn
-                          </span>
-                          <Tag color="gold" style={{ borderRadius: 10, fontWeight: 700, padding: '0 8px', fontSize: 10 }}>
-                            AI Personalized
-                          </Tag>
-                        </div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>
-                          Tuyển chọn đặc sản OCOP tiêu biểu theo sở thích, lịch sử tương tác và thứ hạng chứng nhận
-                        </div>
+                      <div className="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                          Cam kết 100% chính gốc nông sản bản địa • Đã bảo chứng Blockchain
+                        </span>
                       </div>
-                    </Space>
-                    <Tag color="success" icon={<CheckCircleOutlined />} style={{ borderRadius: 12, padding: '2px 10px', fontWeight: 600 }}>
-                      Bảo chứng OCOP 5★ & 4★
-                    </Tag>
-                  </div>
-
-                  {/* 4 Card Sản phẩm gợi ý */}
-                  <Row gutter={[14, 14]}>
-                    {recommendedProducts.map((recItem) => (
-                      <Col xs={24} sm={12} lg={6} key={`rec-${recItem.id}`}>
-                        <Card
-                          hoverable
-                          size="small"
-                          style={{
-                            height: '100%',
-                            borderRadius: 10,
-                            overflow: 'hidden',
-                            border: '1px solid #dcfce7',
-                            background: '#ffffff',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            boxShadow: '0 1px 4px rgba(0,0,0,0.04)',
-                          }}
-                          cover={
-                            <div style={{ height: 130, position: 'relative', overflow: 'hidden', background: '#f0fdf4' }}>
-                              <img
-                                alt={recItem.name}
-                                src={recItem.thumbnail}
-                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=400'; }}
-                              />
-                              <Tag
-                                color={recItem.ocopStarRating === 5 ? 'gold' : 'blue'}
-                                icon={<StarFilled />}
-                                style={{ position: 'absolute', top: 6, right: 6, fontSize: 10, fontWeight: 700, margin: 0 }}
-                              >
-                                {recItem.ocopStarRating}★
-                              </Tag>
-                              <div style={{ position: 'absolute', bottom: 4, left: 6 }}>
-                                <Tag color="green" style={{ fontSize: 9, padding: '0 4px', margin: 0, fontWeight: 600 }}>
-                                  ✨ Đề xuất
-                                </Tag>
-                              </div>
-                            </div>
-                          }
-                          styles={{ body: { padding: '10px 12px', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' } }}
-                        >
-                          <div>
-                            <div
-                              onClick={() => { setSelectedProduct(recItem); setDetailModalVisible(true); }}
-                              style={{ fontWeight: 700, fontSize: 13, color: '#0f172a', lineHeight: 1.3, height: 34, overflow: 'hidden', cursor: 'pointer' }}
-                              title={recItem.name}
-                            >
-                              {recItem.name}
-                            </div>
-                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                              <EnvironmentOutlined style={{ color: '#166534', marginRight: 3 }} />
-                              {recItem.producer?.location?.province || 'Việt Nam'}
-                            </div>
-                          </div>
-                          <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div style={{ fontWeight: 800, color: '#d32f2f', fontSize: 13 }}>
-                              {Number(recItem.price).toLocaleString('vi-VN')} đ
-                            </div>
-                            <Button
-                              size="small"
-                              type="primary"
-                              onClick={() => { setSelectedProduct(recItem); setDetailModalVisible(true); }}
-                              style={{ background: '#166534', borderColor: '#166534', fontSize: 11, borderRadius: 6, padding: '0 8px', height: 24 }}
-                            >
-                              Xem
-                            </Button>
-                          </div>
-                        </Card>
-                      </Col>
-                    ))}
-                  </Row>
-                </Card>
-
-                {/* ======================================================== */}
-                {/* PHẦN 2: DANH MỤC TẤT CẢ SẢN PHẨM OCOP (PAGINATED CATALOG) */}
-                {/* ======================================================== */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
-                  <div>
-                    <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
-                      Tất Cả Đặc Sản OCOP ({filteredProducts.length})
                     </div>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Nông sản và đặc sản vùng miền đạt chuẩn OCOP quốc gia
-                    </Text>
-                  </div>
-                  {filteredProducts.length > 0 && (
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Trang <b>{currentPage}</b> / {Math.ceil(filteredProducts.length / pageSize) || 1} • Hiển thị {(currentPage - 1) * pageSize + 1} – {Math.min(currentPage * pageSize, filteredProducts.length)} đặc sản
-                    </Text>
-                  )}
-                </div>
 
-                {/* LƯỚI SẢN PHẨM PHÂN TRANG */}
-                {productsLoading ? (
-                  <div style={{ textAlign: 'center', padding: '80px 0' }}>
-                    <Spin size="large" description="Đang tải sản phẩm từ cơ sở dữ liệu..." />
-                  </div>
-                ) : filteredProducts.length === 0 ? (
-                  <Card style={{ textAlign: 'center', padding: '40px 0', borderRadius: 10 }}>
-                    <Empty
-                      description={
-                        <div>
-                          <div style={{ fontSize: 15, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
-                            Không tìm thấy sản phẩm OCOP nào khớp với bộ lọc
-                          </div>
-                          <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>
-                            Hãy thử chọn tỉnh thành khác hoặc mở rộng khoảng giá.
-                          </div>
-                          <Button type="primary" icon={<ClearOutlined />} onClick={handleResetFilters} style={{ background: '#166534', borderColor: '#166534' }}>
-                            Xóa tất cả bộ lọc
-                          </Button>
+                    {(selectedProduct.culturalStory || selectedProduct.cultural_story) && (
+                      <div className="rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-emerald-50/50 p-4 sm:p-5">
+                        <div className="mb-1.5 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-900">
+                          <ScrollText className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                          <span>Câu Chuyện Di Sản &amp; Văn Hóa OCOP</span>
                         </div>
-                      }
-                    />
-                  </Card>
-                ) : (
-                  <>
-                    <Row gutter={[16, 16]}>
-                      {paginatedProducts.map((item) => (
-                        <Col xs={24} sm={12} md={12} lg={8} key={item.id}>
-                          <Card
-                            hoverable
-                            style={{ height: '100%', display: 'flex', flexDirection: 'column',
-                              borderRadius: 10, overflow: 'hidden' }}
-                            cover={
-                              <div style={{ height: 200, overflow: 'hidden', position: 'relative', background: '#e8f5e9' }}>
-                                <img
-                                  alt={item.name}
-                                  src={item.thumbnail}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                  onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=400'; }}
-                                />
-                                <Tag
-                                  color={item.ocopStarRating === 5 ? 'gold' : 'blue'}
-                                  icon={<StarFilled />}
-                                  style={{ position: 'absolute', top: 10, right: 10, fontWeight: 'bold' }}
-                                >
-                                  OCOP {item.ocopStarRating}★
-                                </Tag>
-                                {item.ocopCertificate?.status === 'APPROVED' && (
-                                  <Tag
-                                    color="success"
-                                    icon={<SafetyCertificateOutlined />}
-                                    style={{
-                                      position: 'absolute',
-                                      top: 10,
-                                      left: 10,
-                                      fontWeight: 'bold',
-                                      background: 'rgba(255, 255, 255, 0.95)',
-                                      color: '#237804',
-                                      borderColor: '#b7eb8f',
-                                      boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
-                                    }}
-                                  >
-                                    ✓ Đã Thẩm Định
-                                  </Tag>
-                                )}
-                              </div>
-                            }
-                            styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 16 } }}
-                          >
-                            <div>
-                              <Tag color="green" style={{ marginBottom: 6 }}>{item.category?.name}</Tag>
-                              <Title level={5} ellipsis={{ rows: 2 }}
-                                style={{ margin: '4px 0 8px', minHeight: 44 }}>{item.name}</Title>
-                              <Rate disabled value={item.ocopStarRating} style={{ fontSize: 13 }} />
-                              <Paragraph ellipsis={{ rows: 2 }} type="secondary"
-                                style={{ fontSize: 13, marginTop: 8 }}>{item.description}</Paragraph>
-                            </div>
-                            <div style={{ marginTop: 12 }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                <Text strong style={{ fontSize: 18, color: '#d32f2f' }}>
-                                  {Number(item.price).toLocaleString('vi-VN')} đ
-                                </Text>
-                                <Text type="secondary" style={{ fontSize: 12 }}>/{item.unit}</Text>
-                              </div>
-                              <div style={{ fontSize: 12, color: '#555', marginBottom: 12 }}>
-                                <EnvironmentOutlined style={{ color: '#1b5e20', marginRight: 4 }} />
-                                {item.producer?.location?.province || item.producer?.name || 'Việt Nam'}
-                              </div>
-                              {isAdmin() ? (
-                                <Button
-                                  block
-                                  type="primary"
-                                  icon={<ShopOutlined />}
-                                  onClick={() => { setSelectedProduct(item); setDetailModalVisible(true); }}
-                                  style={{ borderRadius: 6, background: '#1b5e20', borderColor: '#1b5e20', fontWeight: 'bold' }}
-                                >
-                                  Xem chi tiết & Quản trị
-                                </Button>
-                              ) : (
-                                <Space style={{ width: '100%' }}>
-                                  <Button
-                                    block
-                                    onClick={() => { setSelectedProduct(item); setDetailModalVisible(true); }}
-                                    style={{ borderRadius: 6 }}
-                                  >
-                                    Chi tiết
-                                  </Button>
-                                  <Button
-                                    type="primary"
-                                    icon={<ShoppingCartOutlined />}
-                                    disabled={item.stockQuantity <= 0}
-                                    onClick={() => handleAddToCart(item)}
-                                    style={{ background: item.stockQuantity <= 0 ? '#d9d9d9' : '#1b5e20', borderColor: '#1b5e20', borderRadius: 6 }}
-                                    title="Thêm vào giỏ hàng"
-                                  >
-                                    {item.stockQuantity <= 0 ? 'Hết hàng' : 'Chọn mua'}
-                                  </Button>
-                                </Space>
-                              )}
-                            </div>
-                          </Card>
-                        </Col>
-                      ))}
-                    </Row>
-
-                    {/* ĐIỀU KHIỂN PHÂN TRANG */}
-                    {filteredProducts.length > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'center', marginTop: 36, padding: '16px 0' }}>
-                        <Pagination
-                          current={currentPage}
-                          pageSize={pageSize}
-                          total={filteredProducts.length}
-                          pageSizeOptions={['9', '12', '18', '24']}
-                          showSizeChanger
-                          showQuickJumper
-                          showTotal={(total, range) => `Hiển thị ${range[0]} - ${range[1]} trong ${total} sản phẩm OCOP`}
-                          onChange={(page, newPageSize) => {
-                            setCurrentPage(page);
-                            setPageSize(newPageSize);
-                            window.scrollTo({ top: 380, behavior: 'smooth' });
-                          }}
-                        />
+                        <p className="text-sm italic leading-relaxed text-slate-700">
+                          “{selectedProduct.culturalStory || selectedProduct.cultural_story}”
+                        </p>
                       </div>
                     )}
-                  </>
-                )}
-              </Col>
-            </Row>
+
+                    <div>
+                      <h2 className="font-heading text-sm font-bold text-slate-900">
+                        Mô tả sản phẩm
+                      </h2>
+                      <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                        {selectedProduct.description ||
+                          'Sản phẩm đặc sản truyền thống đạt tiêu chuẩn chất lượng cao, an toàn vệ sinh thực phẩm.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-5 flex flex-wrap items-center gap-4">
+                    <div className="flex items-center gap-2.5">
+                      <label htmlFor="detail-qty-input" className="text-xs font-bold text-slate-700">
+                        Số lượng:
+                      </label>
+                      <input
+                        id="detail-qty-input"
+                        type="number"
+                        min={1}
+                        max={selectedProduct.stockQuantity || 999}
+                        value={buyQuantity}
+                        onChange={(e) => setBuyQuantity(Math.max(1, Number(e.target.value) || 1))}
+                        className="h-11 w-20 rounded-xl border border-slate-200 px-3 text-center text-sm font-bold text-slate-900 tabular-nums focus:border-emerald-500 focus:outline-none"
+                      />
+                      <span className="text-xs text-slate-500">
+                        (Còn {selectedProduct.stockQuantity ?? 100}{' '}
+                        {selectedProduct.unit || 'sản phẩm'})
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={selectedProduct.stockQuantity <= 0}
+                        onClick={async () => {
+                          await handleAddToCart(selectedProduct, buyQuantity);
+                          if (isLoggedIn) {
+                            message.success(
+                              `Đã thêm ${buyQuantity} ${selectedProduct.unit || 'sản phẩm'} vào giỏ hàng!`
+                            );
+                          }
+                        }}
+                        className={`inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl px-6 text-sm font-bold text-white shadow-sm transition-colors ${
+                          selectedProduct.stockQuantity <= 0
+                            ? 'cursor-not-allowed bg-slate-300'
+                            : 'bg-emerald-700 hover:bg-emerald-800'
+                        }`}
+                      >
+                        <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                        <span>Thêm Vào Giỏ Hàng</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={productBatches.length === 0}
+                        onClick={() => {
+                          if (productBatches.length > 0) {
+                            handleQuickTraceFromHero(productBatches[0].batchCode);
+                          }
+                        }}
+                        className={`inline-flex h-11 items-center gap-2 rounded-xl border px-5 text-sm font-bold transition-colors ${
+                          productBatches.length > 0
+                            ? 'cursor-pointer border-emerald-600 bg-white text-emerald-800 hover:bg-emerald-50'
+                            : 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                        }`}
+                      >
+                        <QrCode className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {productBatches.length > 0 ? 'Truy Xuất Lô Mới Nhất' : 'Chưa có lô sản xuất'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setQrScannerOpen(true)}
+                        className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-900 transition-colors hover:bg-amber-100"
+                      >
+                        <Camera className="h-4 w-4" aria-hidden="true" />
+                        <span>Quét QR Camera</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* DANH SÁCH LÔ SẢN XUẤT & TRUY XUẤT NGUỒN GỐC */}
+            <div className="mb-8 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <Package className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 className="font-heading text-lg font-bold text-emerald-950">
+                      Các Lô Sản Xuất &amp; Truy Xuất Nguồn Gốc ({productBatches.length})
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Ưu tiên lô đang phân phối, còn hạn sử dụng và ngày sản xuất mới nhất
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {batchesLoading ? (
+                <div className="py-6 text-center text-xs text-slate-500">
+                  Đang tải danh sách lô sản xuất...
+                </div>
+              ) : productBatches.length === 0 ? (
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-6 text-center text-xs text-slate-600">
+                  Sản phẩm này hiện chưa có lô sản xuất được gắn mã QR truy xuất nguồn gốc.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                  {productBatches.map((batch, idx) => {
+                    const isCommitted = batch.blockchainStatus === 'COMMITTED';
+                    const hasStock = (batch.quantity ?? 0) > 0;
+                    const notExpired =
+                      !batch.expiryDate || !dayjs(batch.expiryDate).isBefore(dayjs(), 'day');
+                    const isReady = hasStock && notExpired;
+
+                    return (
+                      <div
+                        key={batch.id || batch.batchCode}
+                        className={`flex flex-col justify-between rounded-2xl border p-4 transition-colors ${
+                          idx === 0 && isReady
+                            ? 'border-emerald-300 bg-emerald-50/40'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <code className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-emerald-900">
+                              {batch.batchCode}
+                            </code>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                                isCommitted
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                  : 'border-amber-200 bg-amber-50 text-amber-800'
+                              }`}
+                            >
+                              {isCommitted ? (
+                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                              ) : (
+                                <Clock className="h-3 w-3" aria-hidden="true" />
+                              )}
+                              <span>
+                                {isCommitted ? 'Đã ký số Blockchain' : 'Chờ ký số Blockchain'}
+                              </span>
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                              className={`rounded-md px-2 py-0.5 font-semibold ${
+                                isReady
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {isReady ? 'Đang phân phối & Còn hạn' : 'Hết hàng / Hết hạn'}
+                            </span>
+                            <span className="text-slate-500 tabular-nums">
+                              SL: <strong>{batch.quantity ?? 0}</strong>
+                            </span>
+                          </div>
+
+                          <div className="text-xs text-slate-600 tabular-nums">
+                            NSX: <strong>{batch.manufactureDate || '--'}</strong> • HSD:{' '}
+                            <strong>{batch.expiryDate || '--'}</strong>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleQuickTraceFromHero(batch.batchCode)}
+                          className="mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
+                        >
+                          <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Truy xuất lô này</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* SIMILAR PRODUCTS */}
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white">
+                    <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 className="font-heading text-lg font-bold text-emerald-950">
+                      Đặc Sản Tương Đồng Về Hương Vị &amp; Di Sản Văn Hóa
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Mô hình AI Hybrid (TF-IDF + Vùng miền + Danh mục) gợi ý đặc sản phù hợp nhất
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs font-bold text-violet-800">
+                  <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Content-Based AI Engine</span>
+                </span>
+              </div>
+
+              {similarLoading ? (
+                <div className="py-12 text-center">
+                  <Spin size="large" description="Đang phân tích độ tương đồng ngữ nghĩa và văn hóa OCOP..." />
+                </div>
+              ) : similarProducts.length === 0 ? (
+                <Empty description="Chưa có đặc sản tương đồng cho mục này." />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+                  {similarProducts.map((simItem) => (
+                    <article
+                      key={`full-sim-${simItem.id}`}
+                      onClick={() => handleOpenProductDetail(simItem)}
+                      className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
+                    >
+                      <div className="relative aspect-[4/3] overflow-hidden bg-emerald-50">
+                        <img
+                          alt={simItem.name}
+                          src={simItem.thumbnail || FALLBACK_PRODUCT_IMG}
+                          onError={(e) => {
+                            e.currentTarget.src = FALLBACK_PRODUCT_IMG;
+                          }}
+                          className="h-full w-full object-cover"
+                        />
+                        {simItem.similarity_score && (
+                          <span className="absolute right-1.5 top-1.5 rounded-full bg-violet-700/90 px-2 py-0.5 text-[10px] font-bold text-white">
+                            {Math.round(simItem.similarity_score * 100)}% khớp
+                          </span>
+                        )}
+                        <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                          <span>{simItem.ocop_star_rating || simItem.ocopStarRating || 4} Sao</span>
+                        </span>
+                      </div>
+                      <div className="flex flex-1 flex-col justify-between p-3">
+                        <div>
+                          <h3 className="font-heading text-xs font-bold leading-snug text-slate-900 line-clamp-2 min-h-[2rem] group-hover:text-emerald-700">
+                            {simItem.name}
+                          </h3>
+                          <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
+                            <MapPin className="h-3 w-3 text-emerald-600 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{simItem.province || 'Việt Nam'}</span>
+                          </div>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between">
+                          <span className="text-xs font-extrabold text-orange-600 tabular-nums">
+                            {Number(simItem.price || 0).toLocaleString('vi-VN')} đ
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        {/* TAB 2: BẢN ĐỒ GIS */}
+        {/* VIEW 3: GIS MAP */}
         {activeNav === 'gis' && (
           <div>
-            <div style={{ marginBottom: 20 }}>
-              <Title level={2} style={{ color: '#1b5e20', margin: 0 }}>
-                Bản Đồ Số Vùng Sản Xuất & Chủ Thể OCOP Việt Nam
-              </Title>
-              <Text type="secondary">
-                Định vị không gian địa lý (GIS) vùng nguyên liệu, khám phá đặc sản OCOP bảo chứng và kết nối trực tiếp với các Hợp tác xã trên toàn quốc
-              </Text>
+            <section className="ocop-hero-pattern border-b border-emerald-100">
+              <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10">
+                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white/90 px-3 py-1 text-xs font-bold text-emerald-800 shadow-xs">
+                  <MapPin className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                  <span>Hệ thống Định vị Không gian Địa lý (GIS) Quốc gia</span>
+                </div>
+                <h1 className="mt-3 font-heading text-2xl font-extrabold text-emerald-950 sm:text-3xl">
+                  Bản Đồ Số Vùng Sản Xuất &amp; Chủ Thể OCOP Việt Nam
+                </h1>
+                <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-600">
+                  Khám phá vùng nguyên liệu, định vị làng nghề đạt chuẩn OCOP 3–5 sao và kết nối
+                  trực tiếp với các Hợp tác xã đã được thẩm định trên toàn quốc.
+                </p>
+              </div>
+            </section>
+            <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-10">
+              <GisMap onSelectProduct={(p) => handleOpenProductDetail(p)} />
             </div>
-            <GisMap
-              onSelectProduct={(p) => {
-                setSelectedProduct(p);
-                setDetailModalVisible(true);
-              }}
-            />
           </div>
         )}
 
-        {/* TAB 3: TRUY XUẤT QR & BLOCKCHAIN */}
+        {/* VIEW 4: TRACEABILITY QR & BLOCKCHAIN */}
         {activeNav === 'trace' && (
-          <div>
-            <div style={{ marginBottom: 20 }}>
-              <Title level={2} style={{ color: '#1b5e20', margin: 0 }}>
-                Tra Cứu & Truy Xuất Nguồn Gốc OCOP
-              </Title>
-              <Text type="secondary">
-                Xác thực tính toàn vẹn chuỗi cung ứng bằng mã băm SHA-256 và Sổ cái Blockchain bất biến
-              </Text>
+          <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10">
+            <div className="mb-6">
+              <h1 className="font-heading text-2xl font-extrabold text-emerald-950 sm:text-3xl">
+                Tra Cứu &amp; Truy Xuất Nguồn Gốc OCOP
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                Xác thực tính toàn vẹn chuỗi cung ứng bằng mã băm SHA-256 và Sổ cái Blockchain bất
+                biến.
+              </p>
             </div>
 
-            <Card style={{ borderRadius: 10, marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-              <Space.Compact style={{ width: '100%', maxWidth: 640 }}>
-                <Input
-                  size="large"
-                  placeholder="Nhập mã lô sản xuất OCOP (Ví dụ: BATCH-2026-FINHO-01)"
-                  value={traceBatchCode}
-                  onChange={(e) => setTraceBatchCode(e.target.value)}
-                  onPressEnter={() => handleTraceLookup()}
-                  prefix={<QrcodeOutlined style={{ color: '#1b5e20' }} />}
-                />
-                <Button
-                  type="primary"
-                  size="large"
-                  loading={traceLoading}
-                  onClick={() => handleTraceLookup()}
-                  style={{ background: '#1b5e20', fontWeight: 'bold' }}
+            <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleTraceLookup();
+                }}
+                className="flex flex-col gap-3 sm:flex-row sm:items-center max-w-2xl"
+              >
+                <div className="relative flex-1">
+                  <QrCode
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-700"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={traceBatchCode}
+                    onChange={(e) => setTraceBatchCode(e.target.value)}
+                    placeholder="Nhập mã lô sản xuất OCOP (Ví dụ: BATCH-P001-20260408)"
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 font-mono text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={traceLoading}
+                  className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-emerald-800 whitespace-nowrap"
                 >
-                  Tra Cứu Nguồn Gốc
-                </Button>
-              </Space.Compact>
-              <div style={{ marginTop: 8, fontSize: 12, color: '#888' }}>
-                💡 Gợi ý mã lô mẫu có sẵn trong hệ thống: <code style={{ cursor: 'pointer', color: '#1b5e20', fontWeight: 'bold' }} onClick={() => { setTraceBatchCode('BATCH-P001-20260408'); handleTraceLookup('BATCH-P001-20260408'); }}>BATCH-P001-20260408</code> (Kẹo dừa sữa béo Bến Tre), <code style={{ cursor: 'pointer', color: '#1b5e20', fontWeight: 'bold' }} onClick={() => { setTraceBatchCode('BATCH-P002-20260504'); handleTraceLookup('BATCH-P002-20260504'); }}>BATCH-P002-20260504</code> (Bánh phồng sữa sầu riêng)
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                  <span>{traceLoading ? 'Đang tra cứu...' : 'Tra Cứu Nguồn Gốc'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrScannerOpen(true)}
+                  className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-900 transition-colors hover:bg-amber-100 whitespace-nowrap"
+                >
+                  <Camera className="h-4 w-4" aria-hidden="true" />
+                  <span>Quét QR Camera</span>
+                </button>
+              </form>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                  <Lightbulb className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  <span>Gợi ý mã lô mẫu:</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTraceBatchCode('BATCH-P001-20260408');
+                    handleTraceLookup('BATCH-P001-20260408');
+                  }}
+                  className="cursor-pointer rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  BATCH-P001-20260408
+                </button>
+                <span>(Kẹo dừa sữa béo Bến Tre),</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTraceBatchCode('BATCH-P002-20260504');
+                    handleTraceLookup('BATCH-P002-20260504');
+                  }}
+                  className="cursor-pointer rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  BATCH-P002-20260504
+                </button>
+                <span>(Bánh phồng sữa sầu riêng)</span>
               </div>
-            </Card>
+            </div>
 
             {traceLoading ? (
-              <div style={{ textAlign: 'center', padding: '60px 0' }}>
+              <div className="py-16 text-center">
                 <Spin size="large" description="Đang truy xuất và đối chiếu sổ cái Blockchain..." />
               </div>
             ) : traceResult ? (
-              <Card
-                title={
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <Space>
-                      <SafetyCertificateOutlined style={{ color: traceResult.isIntegrityVerified ? '#52c41a' : '#f5222d', fontSize: 22 }} />
-                      <span style={{ fontSize: 16 }}>Kết quả truy xuất: <b>{traceResult.productName}</b></span>
-                      <Tag color="gold" style={{ fontWeight: 'bold' }}><StarFilled /> OCOP {traceResult.ocopStarRating}★</Tag>
-                    </Space>
-                    {traceResult.isIntegrityVerified ? (
-                      <Tag color="green" icon={<CheckCircleOutlined />} style={{ fontSize: 12, padding: '4px 10px', fontWeight: 'bold' }}>
-                        BẢO CHỨNG BLOCKCHAIN: HỢP LỆ ✓
-                      </Tag>
-                    ) : (
-                      <Tag color="error" style={{ fontSize: 12, padding: '4px 10px', fontWeight: 'bold' }}>
-                        🚨 CẢNH BÁO: DỮ LIỆU BỊ SỬA ĐỔI TRÁI PHÉP
-                      </Tag>
-                    )}
-                  </div>
-                }
-                style={{ 
-                  borderRadius: 10, 
-                  borderColor: traceResult.isIntegrityVerified ? '#b7eb8f' : '#ff4d4f', 
-                  boxShadow: traceResult.isIntegrityVerified ? '0 4px 12px rgba(0,0,0,0.08)' : '0 4px 16px rgba(255, 77, 79, 0.25)' 
-                }}
+              <div
+                className={`rounded-3xl border bg-white p-6 shadow-sm ${
+                  traceResult.isIntegrityVerified ? 'border-emerald-200' : 'border-rose-300'
+                }`}
               >
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <ShieldCheck
+                      className={`h-6 w-6 ${
+                        traceResult.isIntegrityVerified ? 'text-emerald-600' : 'text-rose-600'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="font-heading text-lg font-bold text-slate-900">
+                      Kết quả truy xuất: {traceResult.productName}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                      <Star className="h-3 w-3 fill-amber-500 text-amber-500" aria-hidden="true" />
+                      <span>OCOP {traceResult.ocopStarRating} Sao</span>
+                    </span>
+                  </div>
+
+                  {traceResult.isIntegrityVerified ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                      <span>BẢO CHỨNG BLOCKCHAIN: HỢP LỆ</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700">
+                      <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                      <span>CẢNH BÁO: DỮ LIỆU BỊ SỬA ĐỔI TRÁI PHÉP</span>
+                    </span>
+                  )}
+                </div>
+
                 {traceResult.isIntegrityVerified ? (
                   <Alert
                     type="success"
                     showIcon
                     message="Dữ liệu chuỗi cung ứng toàn vẹn & minh bạch"
                     description="Mọi hoạt động thu hái, chế biến, kiểm định và đóng gói của lô hàng này đã được băm SHA-256 và ký số trên Sổ cái Blockchain. Không thể làm giả hoặc chỉnh sửa thời gian hồi tố."
-                    style={{ marginBottom: 20 }}
+                    style={{ marginBottom: 24, borderRadius: 12 }}
                   />
                 ) : (
                   <Alert
                     type="error"
                     showIcon
-                    message="🚨 CẢNH BÁO BẢO MẬT: PHÁT HIỆN DỮ LIỆU ĐÃ BỊ THAY ĐỔI TRÁI PHÉP!"
+                    message="CẢNH BÁO BẢO MẬT: PHÁT HIỆN DỮ LIỆU ĐÃ BỊ THAY ĐỔI TRÁI PHÉP"
                     description={
                       <div>
-                        <div><b>Hệ thống phát hiện sai lệch dữ liệu:</b> Thông tin số lượng, ngày sản xuất hoặc hạn dùng trong cơ sở dữ liệu hiện tại không trùng khớp với mã băm SHA-256 đã lưu trữ vĩnh viễn trên Smart Contract.</div>
-                        <div style={{ marginTop: 6, fontSize: 12, color: '#cf1322', fontWeight: 'bold' }}>
-                          ⚠️ Lô hàng này có dấu hiệu bị can thiệp gian lận hoặc sửa đổi số liệu ngoài sổ cái Blockchain!
+                        <div>
+                          <b>Hệ thống phát hiện sai lệch dữ liệu:</b> Thông tin số lượng, ngày sản
+                          xuất hoặc hạn dùng trong cơ sở dữ liệu hiện tại không trùng khớp với mã
+                          băm SHA-256 đã lưu trữ vĩnh viễn trên Smart Contract.
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-rose-700">
+                          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            Lô hàng này có dấu hiệu bị can thiệp gian lận hoặc sửa đổi số liệu ngoài
+                            sổ cái Blockchain.
+                          </span>
                         </div>
                       </div>
                     }
-                    style={{ marginBottom: 20, border: '1px solid #ff4d4f' }}
+                    style={{ marginBottom: 24, borderRadius: 12 }}
                   />
                 )}
 
-                <Row gutter={[24, 24]}>
-                  {/* CỘT TRÁI: THÔNG TIN LÔ HÀNG, CƠ SỞ & CHỨNG NHẬN */}
-                  <Col xs={24} lg={10}>
-                    {/* THẺ SẢN PHẨM & TEM QR */}
-                    <Card size="small" style={{ marginBottom: 16, background: '#f6ffed', borderColor: '#b7eb8f' }}>
-                      <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                        <div style={{ background: '#fff', padding: 6, borderRadius: 8, border: '1px solid #d9d9d9', display: 'inline-block' }}>
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                  <div className="lg:col-span-5 space-y-4">
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+                      <div className="flex items-center gap-4">
+                        <div className="rounded-xl border border-slate-200 bg-white p-1.5">
                           <QRCode
-                            value={traceResult.qrCodeUrl || `${window.location.origin}/?trace=${traceResult.batchCode}`}
+                            value={
+                              traceResult.qrCodeUrl ||
+                              `${window.location.origin}/?trace=${traceResult.batchCode}`
+                            }
                             size={100}
                             bordered={false}
                           />
                         </div>
-                        <div>
-                          <div style={{ fontSize: 12, color: '#666' }}>Mã Lô Sản Xuất:</div>
-                          <Tag color="blue" style={{ fontSize: 14, fontWeight: 'bold', margin: '4px 0' }}>
+                        <div className="min-w-0 space-y-1 text-xs">
+                          <div className="text-slate-500">Mã Lô Sản Xuất:</div>
+                          <Tag color="blue" style={{ fontSize: 13, fontWeight: 700, margin: 0 }}>
                             {traceResult.batchCode}
                           </Tag>
-                          <div style={{ fontSize: 12 }}><b>Quy mô lô:</b> {traceResult.quantity?.toLocaleString('vi-VN')} {traceResult.unit || 'Hộp'}</div>
-                          <div style={{ fontSize: 12 }}><b>NSX:</b> {traceResult.manufactureDate} | <b>HSD:</b> {traceResult.expiryDate}</div>
+                          <div className="pt-1">
+                            <b>Quy mô lô:</b> {traceResult.quantity?.toLocaleString('vi-VN')}{' '}
+                            {traceResult.unit || 'Hộp'}
+                          </div>
+                          <div>
+                            <b>NSX:</b> {traceResult.manufactureDate} | <b>HSD:</b>{' '}
+                            {traceResult.expiryDate}
+                          </div>
                         </div>
                       </div>
-                    </Card>
+                    </div>
 
-                    {/* THẺ NHÀ SẢN XUẤT */}
-                    <Card size="small" title="🏛️ Hợp Tác Xã / Cơ Sở Sản Xuất" style={{ marginBottom: 16 }}>
-                      <p style={{ margin: '4px 0' }}><b>Tên cơ sở:</b> {traceResult.producerName}</p>
-                      <p style={{ margin: '4px 0' }}><b>Mã cơ sở:</b> <code>{traceResult.producerCode}</code></p>
-                      <p style={{ margin: '4px 0' }}><b>Xuất xứ địa lý:</b> {traceResult.producerAddress ? `${traceResult.producerAddress}, ` : ''}{traceResult.producerProvince}</p>
-                      {traceResult.producerPhone && <p style={{ margin: '4px 0' }}><b>Hotline liên hệ:</b> {traceResult.producerPhone}</p>}
-                      <div style={{ marginTop: 8 }}>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                      <div className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-900">
+                        <Building2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                        <span>Hợp Tác Xã / Cơ Sở Sản Xuất</span>
+                      </div>
+                      <div className="space-y-1 text-xs text-slate-600">
+                        <p>
+                          <b>Tên cơ sở:</b> {traceResult.producerName}
+                        </p>
+                        <p>
+                          <b>Mã cơ sở:</b> <code>{traceResult.producerCode}</code>
+                        </p>
+                        <p>
+                          <b>Xuất xứ địa lý:</b>{' '}
+                          {traceResult.producerAddress ? `${traceResult.producerAddress}, ` : ''}
+                          {traceResult.producerProvince}
+                        </p>
+                        {traceResult.producerPhone && (
+                          <p>
+                            <b>Hotline liên hệ:</b> {traceResult.producerPhone}
+                          </p>
+                        )}
+                      </div>
+                      <div className="mt-2.5">
                         {traceResult.isProducerVerified ? (
-                          <Tag color="green" icon={<CheckCircleOutlined />}>Đã thẩm định hồ sơ cơ sở ✓</Tag>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Đã thẩm định hồ sơ cơ sở</span>
+                          </span>
                         ) : (
                           <Tag color="orange">Đang trong tiến trình giám sát</Tag>
                         )}
                       </div>
-                    </Card>
+                    </div>
 
-                    {/* THẺ CHỨNG NHẬN OCOP */}
-                    <Card size="small" title="📜 Chứng Nhận OCOP Cấp Thẩm Quyền" style={{ marginBottom: 16 }}>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                      <div className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-900">
+                        <ScrollText className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                        <span>Chứng Nhận OCOP Cấp Thẩm Quyền</span>
+                      </div>
                       {traceResult.certificateCode ? (
-                        <div>
-                          <p style={{ margin: '4px 0' }}><b>Số hiệu giấy CN:</b> <Tag color="green">{traceResult.certificateCode}</Tag></p>
-                          <p style={{ margin: '4px 0' }}><b>Cơ quan cấp:</b> {traceResult.certIssuingAuthority}</p>
-                          <p style={{ margin: '4px 0' }}><b>Thời hạn hiệu lực:</b> {traceResult.certIssuedDate} đến {traceResult.certExpiryDate}</p>
+                        <div className="space-y-1 text-xs text-slate-600">
+                          <p>
+                            <b>Số hiệu giấy CN:</b> <Tag color="green">{traceResult.certificateCode}</Tag>
+                          </p>
+                          <p>
+                            <b>Cơ quan cấp:</b> {traceResult.certIssuingAuthority}
+                          </p>
+                          <p>
+                            <b>Thời hạn hiệu lực:</b> {traceResult.certIssuedDate} đến{' '}
+                            {traceResult.certExpiryDate}
+                          </p>
                         </div>
                       ) : (
-                        <Text type="secondary">Chưa khai báo chi tiết số hiệu chứng chỉ.</Text>
+                        <p className="text-xs text-slate-500">
+                          Chưa khai báo chi tiết số hiệu chứng chỉ.
+                        </p>
                       )}
-                    </Card>
+                    </div>
 
-                    {/* THẺ BẢO CHỨNG BLOCKCHAIN */}
-                    <Card size="small" style={{ background: '#fafafa', border: '1px solid #d9d9d9' }}>
-                      <Text strong style={{ color: '#1b5e20', fontSize: 12 }}>🔗 Thông số mã hóa Blockchain:</Text>
-                      <div style={{ fontSize: 11, marginTop: 6 }}>
-                        <div><b>Mã băm dữ liệu gốc (SHA-256):</b></div>
-                        <code style={{ fontSize: 10, wordBreak: 'break-all', display: 'block', background: '#fff', padding: 4, borderRadius: 4, margin: '2px 0 6px' }}>
-                          {traceResult.rawDataHash}
-                        </code>
-                        <div><b>Mã giao dịch Blockchain Tx:</b></div>
-                        <code style={{ fontSize: 10, wordBreak: 'break-all', display: 'block', background: '#fff', padding: 4, borderRadius: 4, color: '#722ed1', margin: '2px 0' }}>
-                          {traceResult.blockchainTxHash}
-                        </code>
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-emerald-900">
+                        <Link2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                        <span>Thông số mã hóa Blockchain</span>
                       </div>
-                    </Card>
-                  </Col>
+                      <div className="space-y-2 text-[11px]">
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Mã băm dữ liệu gốc (SHA-256):
+                          </div>
+                          <code className="mt-1 block break-all rounded-lg bg-white p-2 text-[10px] border border-slate-200">
+                            {traceResult.rawDataHash}
+                          </code>
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-700">
+                            Mã giao dịch Blockchain Tx:
+                          </div>
+                          <code className="mt-1 block break-all rounded-lg bg-white p-2 text-[10px] text-violet-700 border border-slate-200">
+                            {traceResult.blockchainTxHash}
+                          </code>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
 
-                  {/* CỘT PHẢI: DÒNG THỜI GIAN NHẬT KÝ CHUỖI CUNG ỨNG */}
-                  <Col xs={24} lg={14}>
-                    <Title level={4} style={{ color: '#1b5e20', marginBottom: 16 }}>
-                      📜 Dòng Thời Gian Nhật Ký Chuỗi Cung Ứng (Supply Chain Ledger)
-                    </Title>
+                  <div className="lg:col-span-7">
+                    <h2 className="mb-4 flex items-center gap-2 font-heading text-lg font-bold text-emerald-950">
+                      <ScrollText className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+                      <span>Dòng Thời Gian Nhật Ký Chuỗi Cung Ứng</span>
+                    </h2>
 
-                    {(!traceResult.events || traceResult.events.length === 0) ? (
+                    {!traceResult.events || traceResult.events.length === 0 ? (
                       <Empty description="Lô này chưa có nhật ký sự kiện chi tiết." />
                     ) : (
                       <Timeline
-                        items={traceResult.events.map((ev, idx) => (
-                          {
-                            color: ev.eventType === 'HARVEST' ? 'green' : ev.eventType === 'PROCESSING' ? 'volcano' : ev.eventType === 'QUALITY_INSPECTION' ? 'blue' : 'purple',
-                            children: (
-                              <Card size="small" style={{ marginBottom: 12, borderRadius: 8, background: '#fafafa', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <Text strong style={{ fontSize: 14, color: '#1b5e20' }}>
-                                    {idx + 1}. {ev.eventName}
-                                  </Text>
-                                  <Tag color={ev.eventType === 'HARVEST' ? 'green' : ev.eventType === 'PROCESSING' ? 'volcano' : ev.eventType === 'QUALITY_INSPECTION' ? 'blue' : 'purple'}>
-                                    {ev.eventType}
-                                  </Tag>
+                        items={traceResult.events.map((ev, idx) => ({
+                          color:
+                            ev.eventType === 'HARVEST'
+                              ? 'green'
+                              : ev.eventType === 'PROCESSING'
+                              ? 'volcano'
+                              : ev.eventType === 'QUALITY_INSPECTION'
+                              ? 'blue'
+                              : 'purple',
+                          children: (
+                            <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-heading text-sm font-bold text-emerald-900">
+                                  {idx + 1}. {ev.eventName}
+                                </span>
+                                <Tag
+                                  color={
+                                    ev.eventType === 'HARVEST'
+                                      ? 'green'
+                                      : ev.eventType === 'PROCESSING'
+                                      ? 'volcano'
+                                      : ev.eventType === 'QUALITY_INSPECTION'
+                                      ? 'blue'
+                                      : 'purple'
+                                  }
+                                >
+                                  {ev.eventType}
+                                </Tag>
+                              </div>
+                              {ev.description && (
+                                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                                  {ev.description}
+                                </p>
+                              )}
+                              <div className="mt-2.5 border-t border-slate-200/80 pt-2 space-y-0.5 text-[11px] text-slate-500">
+                                <div>
+                                  <b>Đơn vị / Người thực hiện:</b> {ev.actorName}
                                 </div>
-                                {ev.description && (
-                                  <Paragraph style={{ margin: '6px 0', fontSize: 13, color: '#555' }}>
-                                    {ev.description}
-                                  </Paragraph>
-                                )}
-                                <Divider style={{ margin: '6px 0' }} />
-                                <div style={{ fontSize: 11, color: '#777' }}>
-                                  <div><b>Đơn vị / Người thực hiện:</b> {ev.actorName}</div>
-                                  <div><b>Thời gian ghi nhận:</b> {ev.eventTimestamp}</div>
-                                  <div><b>SHA-256 Hash:</b> <code style={{ fontSize: 10 }}>{ev.rawDataHash || 'Đang cập nhật'}</code></div>
-                                  <div><b>Tx Hash:</b> {ev.blockchainTxHash ? (
-                                    <code style={{ fontSize: 10, color: '#722ed1' }}>{ev.blockchainTxHash}</code>
+                                <div>
+                                  <b>Thời gian ghi nhận:</b> {ev.eventTimestamp}
+                                </div>
+                                <div>
+                                  <b>SHA-256 Hash:</b>{' '}
+                                  <code className="text-[10px]">
+                                    {ev.rawDataHash || 'Đang cập nhật'}
+                                  </code>
+                                </div>
+                                <div>
+                                  <b>Tx Hash:</b>{' '}
+                                  {ev.blockchainTxHash ? (
+                                    <code className="text-[10px] text-violet-700">
+                                      {ev.blockchainTxHash}
+                                    </code>
                                   ) : (
-                                    <Tag color="orange" style={{ fontSize: 10, margin: 0 }}>Chờ ký số Blockchain</Tag>
-                                  )}</div>
+                                    <Tag color="orange" style={{ fontSize: 10, margin: 0 }}>
+                                      Chờ ký số Blockchain
+                                    </Tag>
+                                  )}
                                 </div>
-                              </Card>
-                            ),
-                          }
-                        ))}
+                              </div>
+                            </div>
+                          ),
+                        }))}
                       />
                     )}
-                  </Col>
-                </Row>
-              </Card>
+                  </div>
+                </div>
+              </div>
             ) : null}
           </div>
         )}
-      </Content>
+      </main>
 
-      <Footer style={{ textAlign: 'center', background: '#fff', borderTop: '1px solid #e8e8e8', marginTop: 40 }}>
-        <Text strong>ĐỒ ÁN TỐT NGHIỆP — CÔNG NGHỆ THÔNG TIN</Text><br />
-        <Text type="secondary" style={{ fontSize: 13 }}>
-          Nền tảng thương mại điện tử OCOP tích hợp Blockchain truy xuất nguồn gốc và AI gợi ý đặc sản vùng miền
-        </Text>
-      </Footer>
-
-      {/* MODAL CHI TIẾT SẢN PHẨM */}
-      {selectedProduct && (
-        <Modal
-          open={detailModalVisible}
-          onCancel={() => setDetailModalVisible(false)}
-          footer={
-            isAdmin()
-              ? [<Button key="close" type="primary" onClick={() => setDetailModalVisible(false)} style={{ background: '#1b5e20' }}>Đóng xem xét</Button>]
-              : [
-                  <Button key="close" onClick={() => setDetailModalVisible(false)}>Đóng</Button>,
-                  <Button
-                    key="buy"
-                    type="primary"
-                    icon={<ShoppingCartOutlined />}
-                    disabled={selectedProduct.stockQuantity <= 0}
-                    style={{ background: '#1b5e20' }}
-                    onClick={() => { handleAddToCart(selectedProduct); setDetailModalVisible(false); }}
-                  >
-                    {selectedProduct.stockQuantity <= 0 ? 'Tạm hết hàng' : `Thêm vào giỏ hàng (${Number(selectedProduct.price).toLocaleString('vi-VN')} đ)`}
-                  </Button>
-                ]
-          }
-          width={640}
-          title={<Space><SafetyCertificateOutlined style={{ color: '#1b5e20' }} /><b>{selectedProduct.name}</b></Space>}
-        >
-          <img
-            src={selectedProduct.thumbnail}
-            alt={selectedProduct.name}
-            style={{ width: '100%', maxHeight: 280, objectFit: 'cover', borderRadius: 8, marginBottom: 16 }}
-            onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=400'; }}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <Tag color="gold" icon={<StarFilled />} style={{ fontSize: 14, padding: '4px 8px' }}>
-              Chứng nhận OCOP {selectedProduct.ocopStarRating}★
-            </Tag>
-            <Text strong style={{ fontSize: 22, color: '#d32f2f' }}>
-              {Number(selectedProduct.price).toLocaleString('vi-VN')} đ <Text type="secondary" style={{ fontSize: 14 }}>/{selectedProduct.unit}</Text>
-            </Text>
-          </div>
-          <Paragraph><b>Mô tả:</b> {selectedProduct.description}</Paragraph>
-          {selectedProduct.culturalStory && (
-            <Card size="small" style={{ background: '#f6ffed', borderColor: '#b7eb8f', marginTop: 12 }}>
-              <Text strong style={{ color: '#1b5e20' }}>📜 Câu chuyện di sản & Văn hóa OCOP:</Text>
-              <Paragraph style={{ margin: '6px 0 0', fontStyle: 'italic' }}>
-                "{selectedProduct.culturalStory}"
-              </Paragraph>
-            </Card>
-          )}
-          <Divider style={{ margin: '16px 0' }} />
-          {selectedProduct.ocopCertificate && (
-            <Card size="small" style={{ background: '#f0f9eb', borderColor: '#b7eb8f', marginBottom: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Space>
-                  <SafetyCertificateOutlined style={{ color: '#52c41a', fontSize: 18 }} />
-                  <Text strong style={{ color: '#1b5e20' }}>
-                    Hồ sơ OCOP: {selectedProduct.ocopCertificate.certificateCode}
-                  </Text>
-                </Space>
-                {selectedProduct.ocopCertificate.status === 'APPROVED' ? (
-                  <Tag color="success" style={{ fontWeight: 'bold' }}>✓ Đã Thẩm Định</Tag>
-                ) : (
-                  <Tag color="warning" style={{ fontWeight: 'bold' }}>⏳ Chờ Thẩm Định</Tag>
-                )}
-              </div>
-              <div style={{ fontSize: 12, color: '#555', marginTop: 8 }}>
-                <div><b>Cơ quan cấp quyết định:</b> {selectedProduct.ocopCertificate.issuingAuthority}</div>
-                <div><b>Thời hạn hiệu lực:</b> {selectedProduct.ocopCertificate.expiryDate ? (dayjs(selectedProduct.ocopCertificate.expiryDate).isValid() ? dayjs(selectedProduct.ocopCertificate.expiryDate).format('DD/MM/YYYY') : String(selectedProduct.ocopCertificate.expiryDate)) : '—'}</div>
-              </div>
-            </Card>
-          )}
-          <div style={{ fontSize: 13, color: '#555' }}>
-            <div><b>Cơ sở sản xuất:</b> {selectedProduct.producer?.name}</div>
-            <div><b>Địa chỉ:</b> {selectedProduct.producer?.location?.addressDetail || selectedProduct.producer?.location?.address}, {selectedProduct.producer?.location?.province}</div>
-            <div><b>Tồn kho khả dụng:</b> {selectedProduct.stockQuantity} {selectedProduct.unit}</div>
-          </div>
-        </Modal>
-      )}
+      <Footer
+        onSelectNav={(key) => {
+          setActiveNav(key);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
       {/* CÁC MODAL HỆ THỐNG */}
       <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+      <ProfileModal open={profileModalOpen} onClose={() => setProfileModalOpen(false)} />
       <CartDrawer
         open={cartDrawerOpen}
         onClose={() => setCartDrawerOpen(false)}
@@ -1513,19 +1603,23 @@ function App() {
       <CheckoutModal
         open={checkoutModalOpen}
         onClose={() => setCheckoutModalOpen(false)}
-        onOrderSuccess={() => loadProducts(selectedStar, searchQuery)}
+        onOrderSuccess={() => loadProducts()}
+        onViewOrders={() => setOrdersModalOpen(true)}
       />
       <OrdersModal open={ordersModalOpen} onClose={() => setOrdersModalOpen(false)} />
-      <AdminOrdersModal open={adminOrdersModalOpen} onClose={() => setAdminOrdersModalOpen(false)} />
+      <AdminOrdersModal
+        open={adminOrdersModalOpen}
+        onClose={() => setAdminOrdersModalOpen(false)}
+      />
       <CreateProductModal
         open={createProductOpen}
         onClose={() => setCreateProductOpen(false)}
-        onSuccess={() => loadProducts(selectedStar, searchQuery)}
+        onSuccess={() => loadProducts()}
       />
       <ProducerProductsModal
         open={producerProductsModalOpen}
         onClose={() => setProducerProductsModalOpen(false)}
-        onProductChange={() => loadProducts(selectedStar, searchQuery)}
+        onProductChange={() => loadProducts()}
       />
       <ProducerBatchesModal
         open={producerBatchesModalOpen}
@@ -1539,21 +1633,16 @@ function App() {
         open={adminCertificatesModalOpen}
         onClose={() => setAdminCertificatesModalOpen(false)}
         onCertUpdated={() => {
-          loadProducts(selectedStar, searchQuery);
+          loadProducts();
           loadCertStats();
         }}
       />
-      <AdminUsersModal
-        open={adminUsersModalOpen}
-        onClose={() => setAdminUsersModalOpen(false)}
-      />
+      <AdminUsersModal open={adminUsersModalOpen} onClose={() => setAdminUsersModalOpen(false)} />
       <AdminCategoriesModal
         open={adminCategoriesModalOpen}
         onClose={() => setAdminCategoriesModalOpen(false)}
-        onCategoryChange={() => loadProducts(selectedStar, searchQuery)}
+        onCategoryChange={() => loadProducts()}
       />
-
-      {/* TRUNG TÂM QUẢN TRỊ TOÀN SÀN DÀNH RIÊNG CHO ADMIN */}
       <AdminDashboardModal
         open={adminDashboardOpen}
         onClose={() => setAdminDashboardOpen(false)}
@@ -1565,9 +1654,25 @@ function App() {
         onOpenBatches={() => setProducerBatchesModalOpen(true)}
       />
 
-      {/* TRỢ LÝ AI CHATBOT OCOP (Chỉ dành cho Khách hàng / Người mua sắm) */}
+      <QrScannerModal
+        open={qrScannerOpen}
+        onClose={() => setQrScannerOpen(false)}
+        onScanSuccess={(code) => {
+          setQrScannerOpen(false);
+          handleQuickTraceFromHero(code);
+        }}
+      />
+
+      <VnPayResultModal
+        open={vnpayModalOpen}
+        loading={vnpayVerifying}
+        result={vnpayResult}
+        onClose={() => setVnpayModalOpen(false)}
+        onViewOrders={() => setOrdersModalOpen(true)}
+      />
+
       {!isAdmin() && <ChatBotWidget onViewProduct={handleOpenProductDetailById} />}
-    </Layout>
+    </div>
   );
 }
 

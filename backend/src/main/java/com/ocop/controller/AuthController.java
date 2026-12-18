@@ -12,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/v1/auth")
 @Tag(name = "Authentication", description = "Đăng ký, Đăng nhập và Quản lý tài khoản người dùng")
@@ -64,6 +66,57 @@ public class AuthController {
         } catch (Exception e) {
             return ResponseEntity.status(404)
                     .body(ApiResponse.error("Không tìm thấy tài khoản: " + e.getMessage()));
+        }
+    }
+
+    @PutMapping("/me")
+    @Operation(
+        summary = "Cập nhật thông tin cá nhân của người dùng hiện đang đăng nhập",
+        security = @SecurityRequirement(name = "bearerAuth")
+    )
+    public ResponseEntity<ApiResponse<UserDto>> updateCurrentUser(
+            Authentication authentication,
+            @Valid @RequestBody UpdateProfileRequest request) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return ResponseEntity.status(401)
+                    .body(ApiResponse.error("Bạn chưa đăng nhập hoặc token không hợp lệ"));
+        }
+        try {
+            UserDto updated = authService.updateProfile(authentication.getName(), request);
+            return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật thông tin cá nhân thành công!"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(500)
+                    .body(ApiResponse.error("Lỗi cập nhật thông tin: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/forgot-password")
+    @Operation(summary = "Yêu cầu mã OTP đặt lại mật khẩu qua email")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+        try {
+            Map<String, Object> data = authService.forgotPassword(request.getEmail());
+            return ResponseEntity.ok(ApiResponse.ok(data, "Đã tạo mã xác nhận OTP (hiệu lực 10 phút)."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(ApiResponse.error("Lỗi xử lý yêu cầu: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/reset-password")
+    @Operation(summary = "Đặt lại mật khẩu mới bằng mã OTP")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request) {
+        try {
+            authService.resetPassword(request);
+            return ResponseEntity.ok(ApiResponse.ok(null, "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(ApiResponse.error("Lỗi đặt lại mật khẩu: " + e.getMessage()));
         }
     }
 }

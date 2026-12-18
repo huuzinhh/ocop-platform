@@ -57,6 +57,13 @@ export const adminApi = {
   deleteCategory: (id) => {
     return axiosClient.delete(`/api/v1/categories/${id}`);
   },
+
+  // ==========================================
+  // 4. KIỂM TRA TRẠNG THÁI HỆ THỐNG THỰC TẾ
+  // ==========================================
+  getServicesHealth: () => {
+    return axiosClient.get('/api/health/services');
+  },
 };
 
 export default adminApi;

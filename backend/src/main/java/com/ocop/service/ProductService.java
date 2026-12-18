@@ -5,6 +5,7 @@ import com.ocop.entity.Category;
 import com.ocop.entity.OcopCertificate;
 import com.ocop.entity.Producer;
 import com.ocop.entity.Product;
+import com.ocop.entity.ProductImage;
 import com.ocop.entity.User;
 import com.ocop.repository.CategoryRepository;
 import com.ocop.repository.OcopCertificateRepository;
@@ -19,9 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -48,6 +52,31 @@ public class ProductService {
 
     public List<Product> getAllProducts() {
         return productRepository.findAll();
+    }
+
+    public boolean isApprovedForPublicStorefront(Product p) {
+        return p != null
+                && "ACTIVE".equalsIgnoreCase(p.getStatus())
+                && p.getOcopCertificate() != null
+                && "APPROVED".equalsIgnoreCase(p.getOcopCertificate().getStatus());
+    }
+
+    public List<Product> getAllPublicProducts() {
+        return productRepository.findAll().stream()
+                .filter(this::isApprovedForPublicStorefront)
+                .toList();
+    }
+
+    public List<Product> getPublicProductsByStar(Short star) {
+        return productRepository.findByOcopStarRating(star).stream()
+                .filter(this::isApprovedForPublicStorefront)
+                .toList();
+    }
+
+    public List<Product> searchPublic(String query) {
+        return search(query).stream()
+                .filter(this::isApprovedForPublicStorefront)
+                .toList();
     }
 
     public Optional<Product> getProductById(Long id) {
@@ -160,10 +189,18 @@ public class ProductService {
         product.setStockQuantity(request.getStockQuantity() != null ? request.getStockQuantity() : 100);
         product.setUnit(request.getUnit() != null ? request.getUnit() : "Hộp");
         product.setOcopStarRating(request.getOcopStarRating() != null ? request.getOcopStarRating() : 4);
-        product.setThumbnail(request.getThumbnail() != null && !request.getThumbnail().isEmpty() ? request.getThumbnail() : "https://placehold.co/400x300?text=OCOP+Product");
+        String resolvedThumbnail = (request.getThumbnail() != null && !request.getThumbnail().trim().isEmpty())
+                ? request.getThumbnail().trim()
+                : "https://placehold.co/400x300?text=OCOP+Product";
+        product.setThumbnail(resolvedThumbnail);
         product.setStatus(request.getStatus() != null && !request.getStatus().trim().isEmpty() ? request.getStatus().trim() : "ACTIVE");
         product.setCreatedAt(LocalDateTime.now());
         product.setUpdatedAt(LocalDateTime.now());
+
+        List<String> initialImages = (request.getImageUrls() != null && !request.getImageUrls().isEmpty())
+                ? request.getImageUrls()
+                : List.of(resolvedThumbnail);
+        syncProductImages(product, initialImages);
 
         Product savedProduct = productRepository.save(product);
 
@@ -221,7 +258,12 @@ public class ProductService {
         if (request.getStockQuantity() != null) product.setStockQuantity(request.getStockQuantity());
         if (request.getUnit() != null) product.setUnit(request.getUnit());
         if (request.getOcopStarRating() != null) product.setOcopStarRating(request.getOcopStarRating());
-        if (request.getThumbnail() != null) product.setThumbnail(request.getThumbnail());
+        if (request.getThumbnail() != null && !request.getThumbnail().trim().isEmpty()) {
+            product.setThumbnail(request.getThumbnail().trim());
+        }
+        if (request.getImageUrls() != null) {
+            syncProductImages(product, request.getImageUrls());
+        }
         if (request.getStatus() != null && !request.getStatus().trim().isEmpty()) {
             product.setStatus(request.getStatus().trim());
         }
@@ -292,5 +334,29 @@ public class ProductService {
 
         productRepository.delete(product);
         return "Đã xóa sản phẩm thành công khỏi hệ thống.";
+    }
+
+    private void syncProductImages(Product product, List<String> rawUrls) {
+        if (rawUrls == null) return;
+
+        Set<String> uniqueUrls = new LinkedHashSet<>();
+        for (String url : rawUrls) {
+            if (url != null && !url.trim().isEmpty()) {
+                uniqueUrls.add(url.trim());
+            }
+        }
+        if (uniqueUrls.size() > 5) {
+            throw new RuntimeException("Mỗi sản phẩm chỉ được chọn tối đa 5 hình ảnh");
+        }
+
+        List<String> cleanUrls = new ArrayList<>(uniqueUrls);
+        product.getImages().clear();
+
+        if (!cleanUrls.isEmpty()) {
+            product.setThumbnail(cleanUrls.get(0));
+            for (int i = 0; i < cleanUrls.size(); i++) {
+                product.getImages().add(new ProductImage(product, cleanUrls.get(i), i == 0, i));
+            }
+        }
     }
 }

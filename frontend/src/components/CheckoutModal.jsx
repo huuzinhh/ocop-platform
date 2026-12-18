@@ -1,20 +1,21 @@
 import React, { useState } from 'react';
 import {
   Modal, Form, Input, Radio, Button, Space, Typography,
-  Divider, Card, Result, Tag, Alert, message
+  Divider, Card, Tag, message
 } from 'antd';
 import {
-  ShopOutlined, CheckCircleOutlined, CreditCardOutlined,
-  DollarOutlined, QrcodeOutlined, TruckOutlined
+  ShopOutlined, CreditCardOutlined,
+  TruckOutlined
 } from '@ant-design/icons';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { orderApi } from '../api/orderApi';
+import PaymentResultContent from './PaymentResultContent';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 const { TextArea } = Input;
 
-const CheckoutModal = ({ open, onClose, onOrderSuccess }) => {
+const CheckoutModal = ({ open, onClose, onOrderSuccess, onViewOrders }) => {
   const { currentUser } = useAuth();
   const { cart, fetchCart } = useCart();
   const [form] = Form.useForm();
@@ -42,8 +43,24 @@ const CheckoutModal = ({ open, onClose, onOrderSuccess }) => {
       if (res && res.success && res.data) {
         setCreatedOrder(res.data);
         await fetchCart();
-        message.success('Đặt hàng thành công! Mã đơn: ' + res.data.orderCode);
         if (onOrderSuccess) onOrderSuccess(res.data);
+
+        if (values.paymentMethod === 'VNPAY') {
+          message.loading({ content: 'Đang chuyển hướng sang cổng VNPay...', key: 'vnpay-redirect' });
+          try {
+            const vnpRes = await orderApi.createVnPayUrl(res.data.orderCode);
+            if (vnpRes?.success && vnpRes.data?.paymentUrl) {
+              window.location.href = vnpRes.data.paymentUrl;
+              return;
+            }
+          } catch (vnpErr) {
+            const vnpMsg = vnpErr.response?.data?.message || vnpErr.message || 'Không thể khởi tạo liên kết VNPay';
+            message.error({ content: vnpMsg, key: 'vnpay-redirect' });
+            return;
+          }
+        }
+
+        message.success('Đặt hàng thành công! Mã đơn: ' + res.data.orderCode);
       }
     } catch (err) {
       const msg = err.response?.data?.message || err.message || 'Đặt hàng thất bại';
@@ -53,17 +70,17 @@ const CheckoutModal = ({ open, onClose, onOrderSuccess }) => {
     }
   };
 
-  const handleMockPay = async (method) => {
+  const handleVnPayPay = async () => {
     if (!createdOrder) return;
     setPaying(true);
     try {
-      const res = await orderApi.mockPay(createdOrder.orderCode, method || createdOrder.paymentMethod);
-      if (res && res.success && res.data) {
-        setCreatedOrder(res.data);
-        message.success('Thanh toán mô phỏng thành công! Đơn hàng đã được xác nhận.');
+      const res = await orderApi.createVnPayUrl(createdOrder.orderCode);
+      if (res?.success && res.data?.paymentUrl) {
+        window.location.href = res.data.paymentUrl;
       }
     } catch (err) {
-      message.error('Lỗi thanh toán: ' + err.message);
+      const msg = err.response?.data?.message || err.message || 'Không thể kết nối cổng VNPay';
+      message.error(msg);
     } finally {
       setPaying(false);
     }
@@ -86,56 +103,23 @@ const CheckoutModal = ({ open, onClose, onOrderSuccess }) => {
       }
     >
       {createdOrder ? (
-        <div>
-          <Result
-            status={createdOrder.paymentStatus === 'SUCCESS' || createdOrder.paymentMethod === 'COD' ? 'success' : 'info'}
-            title={
-              createdOrder.paymentStatus === 'SUCCESS'
-                ? 'Đã Thanh Toán & Xác Nhận Đơn Hàng!'
-                : 'Đặt Hàng Thành Công!'
-            }
-            subTitle={
-              <div>
-                Mã đơn hàng: <Tag color="green" style={{ fontSize: 14, fontWeight: 'bold' }}>{createdOrder.orderCode}</Tag>
-                <br />
-                Mã vận đơn: <Tag color="blue">{createdOrder.trackingCode || 'GHTK-OCOP'}</Tag>
-              </div>
-            }
-            extra={[
-              createdOrder.paymentStatus !== 'SUCCESS' && createdOrder.paymentMethod !== 'COD' ? (
-                <div key="pay" style={{ marginBottom: 16 }}>
-                  <Alert
-                    message="Thanh toán mô phỏng (Đồ án tốt nghiệp)"
-                    description="Nhấn nút bên dưới để mô phỏng luồng thanh toán thành công qua VNPay/MoMo mà không trừ tiền thật."
-                    type="warning"
-                    showIcon
-                    style={{ marginBottom: 12, textAlign: 'left' }}
-                  />
-                  <Button
-                    type="primary"
-                    size="large"
-                    icon={<CreditCardOutlined />}
-                    loading={paying}
-                    onClick={() => handleMockPay(createdOrder.paymentMethod)}
-                    style={{ background: '#d32f2f', height: 44, fontWeight: 'bold' }}
-                    block
-                  >
-                    Mô phỏng Thanh toán Ngay ({Number(createdOrder.totalAmount).toLocaleString('vi-VN')} đ)
-                  </Button>
-                </div>
-              ) : (
-                <div key="status" style={{ marginBottom: 12 }}>
-                  <Tag color="success" icon={<CheckCircleOutlined />} style={{ padding: '6px 12px', fontSize: 13 }}>
-                    Trạng thái: {createdOrder.status} | Thanh toán: {createdOrder.paymentStatus}
-                  </Tag>
-                </div>
-              ),
-              <Button key="close" block onClick={handleClose}>
-                Tiếp tục mua sắm
-              </Button>
-            ]}
-          />
-        </div>
+        <PaymentResultContent
+          orderCode={createdOrder.orderCode}
+          trackingCode={createdOrder.trackingCode || 'GHTK-OCOP'}
+          totalAmount={createdOrder.totalAmount}
+          paymentMethod={createdOrder.paymentMethod}
+          paymentStatus={createdOrder.paymentStatus}
+          orderStatus={createdOrder.status}
+          transactionRef={createdOrder.paymentTransactionRef}
+          paying={paying}
+          onPayNow={
+            createdOrder.paymentMethod === 'VNPAY'
+              ? handleVnPayPay
+              : undefined
+          }
+          onViewOrders={onViewOrders}
+          onClose={handleClose}
+        />
       ) : (
         <Form
           form={form}
@@ -145,7 +129,7 @@ const CheckoutModal = ({ open, onClose, onOrderSuccess }) => {
           initialValues={{
             recipientName: currentUser?.fullName || '',
             recipientPhone: currentUser?.phone || '',
-            paymentMethod: 'MOCK_VNPAY',
+            paymentMethod: 'VNPAY',
           }}
         >
           {/* Tóm tắt giỏ hàng */}
@@ -202,18 +186,11 @@ const CheckoutModal = ({ open, onClose, onOrderSuccess }) => {
           >
             <Radio.Group style={{ width: '100%' }}>
               <Space direction="vertical" style={{ width: '100%' }}>
-                <Radio value="MOCK_VNPAY">
+                <Radio value="VNPAY">
                   <Space>
-                    <QrcodeOutlined style={{ color: '#005baa' }} />
-                    <b>Mô phỏng Cổng VNPay QR</b>
-                    <Tag color="blue">Mô phỏng</Tag>
-                  </Space>
-                </Radio>
-                <Radio value="MOCK_MOMO">
-                  <Space>
-                    <DollarOutlined style={{ color: '#a50064' }} />
-                    <b>Mô phỏng Ví MoMo</b>
-                    <Tag color="magenta">Mô phỏng</Tag>
+                    <CreditCardOutlined style={{ color: '#005baa' }} />
+                    <b>Cổng thanh toán VNPay (Sandbox)</b>
+                    <Tag color="geekblue">ATM / QR / Visa</Tag>
                   </Space>
                 </Radio>
                 <Radio value="COD">

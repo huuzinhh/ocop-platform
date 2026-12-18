@@ -1,7 +1,6 @@
 package com.ocop.service;
 
 import com.ocop.dto.order.CreateOrderRequest;
-import com.ocop.dto.order.MockPaymentRequest;
 import com.ocop.dto.order.OrderDto;
 import com.ocop.entity.*;
 import com.ocop.repository.*;
@@ -98,7 +97,7 @@ public class OrderService {
         }
 
         // 4. Tạo bản ghi Payment khởi tạo
-        String method = request.getPaymentMethod() != null ? request.getPaymentMethod() : "MOCK_VNPAY";
+        String method = request.getPaymentMethod() != null ? request.getPaymentMethod() : "VNPAY";
         Payment payment = new Payment(savedOrder, method, totalAmount);
         if ("COD".equalsIgnoreCase(method)) {
             payment.setStatus("PENDING");
@@ -194,31 +193,6 @@ public class OrderService {
             return OrderDto.fromEntityForProducer(order, producer.getId());
         }
 
-        return OrderDto.fromEntity(order);
-    }
-
-    public OrderDto mockPay(String username, String orderCode, MockPaymentRequest request) {
-        Order order = orderRepository.findByOrderCode(orderCode)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng: " + orderCode));
-
-        Payment payment = order.getPayment();
-        if (payment == null) {
-            payment = new Payment(order, request.getPaymentMethod(), order.getTotalAmount());
-            order.setPayment(payment);
-        }
-
-        String method = request.getPaymentMethod() != null ? request.getPaymentMethod() : payment.getPaymentMethod();
-        payment.setPaymentMethod(method);
-        payment.setStatus("SUCCESS");
-        payment.setPaymentTime(LocalDateTime.now());
-        payment.setTransactionRef("MOCK-" + method + "-TX" + (100000 + new Random().nextInt(900000)));
-
-        order.setStatus("CONFIRMED");
-        if (order.getShipment() != null) {
-            order.getShipment().setStatus("IN_TRANSIT");
-        }
-
-        orderRepository.save(order);
         return OrderDto.fromEntity(order);
     }
 

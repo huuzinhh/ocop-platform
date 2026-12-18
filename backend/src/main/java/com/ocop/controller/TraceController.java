@@ -38,6 +38,13 @@ public class TraceController {
         }
     }
 
+    @GetMapping("/products/{productId}/batches")
+    @Operation(summary = "Lấy danh sách lô sản xuất công khai của một sản phẩm đang lưu hành (ưu tiên còn hàng, còn hạn và mới nhất)")
+    public ApiResponse<List<ProductionBatch>> getPublicBatchesByProduct(@PathVariable Long productId) {
+        List<ProductionBatch> batches = traceService.getPublicBatchesByProduct(productId);
+        return ApiResponse.ok(batches, "Lấy danh sách lô sản xuất của sản phẩm thành công");
+    }
+
     @GetMapping("/batches")
     @PreAuthorize("hasAnyAuthority('ROLE_PRODUCER', 'ROLE_ADMIN')")
     @SecurityRequirement(name = "bearerAuth")

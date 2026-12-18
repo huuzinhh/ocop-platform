@@ -1,25 +1,29 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Button, Input, Tooltip, Tag, Spin } from 'antd';
 import {
-  Button, Input, Avatar, Typography, Space, Tooltip, Tag, Spin
-} from 'antd';
-import {
-  RobotOutlined, SendOutlined, CloseOutlined,
-  ClearOutlined, UserOutlined, EyeOutlined,
-  StarFilled, EnvironmentOutlined
-} from '@ant-design/icons';
+  Bot,
+  Send,
+  X,
+  Trash2,
+  User,
+  Eye,
+  Star,
+  MapPin,
+  Sparkles,
+  ThumbsUp,
+  ThumbsDown,
+} from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-
-const { Text } = Typography;
 
 // Mặc định gọi vào Webhook của n8n
 const N8N_WEBHOOK_URL = import.meta.env.VITE_N8N_WEBHOOK_URL || 'http://localhost:5678/webhook/ocop-ai-agent';
 
 const QUICK_PROMPTS = [
-  '🌟 Gợi ý đặc sản 5 sao',
-  '🍵 Kể câu chuyện Chè Shan Tuyết',
-  '📦 Kiểm tra đơn hàng của tôi',
-  '🍯 Mật ong bạc hà Mèo Vạc có gì đặc biệt?'
+  'Gợi ý đặc sản 5 sao',
+  'Kể câu chuyện Chè Shan Tuyết',
+  'Kiểm tra đơn hàng của tôi',
+  'Mật ong bạc hà Mèo Vạc có gì đặc biệt?'
 ];
 
 // Hàm bóc tách nội dung văn bản (hỗ trợ in đậm **...** và link [Tiêu đề](product:ID))
@@ -43,8 +47,8 @@ const renderRichText = (text, onViewProduct) => {
         key={`link-${match.index}`}
         type="link"
         size="small"
-        icon={<EyeOutlined />}
-        onClick={() => onViewProduct && onViewProduct(pid)}
+        icon={<Eye className="w-3.5 h-3.5 inline" />}
+        onClick={() => onViewProduct && onViewProduct(pid, { id: pid, name: title })}
         style={{
           padding: '0 4px',
           height: 'auto',
@@ -92,73 +96,52 @@ const renderProductCard = (prod, key, onViewProduct) => {
   return (
     <div
       key={`prod-${key}-${prod.id}`}
-      onClick={() => onViewProduct && onViewProduct(prodId)}
-      style={{
-        margin: '10px 0',
-        padding: '10px 12px',
-        background: '#ffffff',
-        borderRadius: 12,
-        border: '1.5px solid #b7eb8f',
-        boxShadow: '0 3px 10px rgba(27,94,32,0.08)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        cursor: 'pointer',
-        transition: 'all 0.2s ease'
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.borderColor = '#52c41a';
-        e.currentTarget.style.background = '#f6ffed';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.borderColor = '#b7eb8f';
-        e.currentTarget.style.background = '#ffffff';
-      }}
+      onClick={() => onViewProduct && onViewProduct(prodId, prod)}
+      className="my-2.5 p-3 bg-white rounded-xl border border-emerald-200 hover:border-emerald-500 hover:bg-emerald-50/50 shadow-sm flex flex-col gap-1.5 cursor-pointer transition-all"
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
-        <div style={{ fontWeight: 'bold', fontSize: 13, color: '#1b5e20', lineHeight: 1.3 }}>
+      <div className="flex justify-between items-start gap-2">
+        <div className="font-semibold text-[13px] text-emerald-900 leading-snug">
           {prod.name}
         </div>
         {prod.star && (
-          <Tag color="gold" icon={<StarFilled />} style={{ fontSize: 11, margin: 0, padding: '0 5px', fontWeight: 'bold' }}>
-            {prod.star}★
+          <Tag
+            color="gold"
+            className="m-0 px-1.5 py-0 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+          >
+            <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+            {prod.star}
           </Tag>
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div className="flex items-center justify-between flex-wrap gap-2 mt-0.5">
+        <div className="flex items-center gap-1.5">
           {prod.province && (
-            <Tag color="cyan" icon={<EnvironmentOutlined />} style={{ fontSize: 10, margin: 0 }}>
+            <Tag
+              color="cyan"
+              className="m-0 text-[10px] inline-flex items-center gap-1"
+            >
+              <MapPin className="w-2.5 h-2.5" />
               {prod.province}
             </Tag>
           )}
-          <span style={{ color: '#d32f2f', fontWeight: 'bold', fontSize: 13 }}>
+          <span className="text-red-700 font-bold text-[13px]">
             {formattedPrice}
             {prod.unit ? ` / ${prod.unit}` : ''}
           </span>
         </div>
 
-        <Button
-          type="primary"
-          size="small"
-          icon={<EyeOutlined />}
+        <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onViewProduct && onViewProduct(prodId);
+            onViewProduct && onViewProduct(prodId, prod);
           }}
-          style={{
-            background: '#1b5e20',
-            borderColor: '#1b5e20',
-            borderRadius: 6,
-            fontSize: 11,
-            fontWeight: 'bold',
-            height: 26,
-            padding: '0 10px'
-          }}
+          className="inline-flex items-center gap-1 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-[11px] font-semibold px-2.5 py-1 transition-colors cursor-pointer"
         >
+          <Eye className="w-3 h-3" />
           Xem chi tiết
-        </Button>
+        </button>
       </div>
     </div>
   );
@@ -215,11 +198,6 @@ const renderBotMessage = (text, onViewProduct) => {
 const ChatBotWidget = ({ onViewProduct }) => {
   const { currentUser, isLoggedIn, isAdmin } = useAuth();
 
-  // Không hiển thị chatbot cho Admin (chỉ phục vụ khách hàng / người mua hàng)
-  if (isAdmin && isAdmin()) {
-    return null;
-  }
-
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
@@ -231,6 +209,7 @@ const ChatBotWidget = ({ onViewProduct }) => {
   ]);
   const [inputValue, setInputValue] = useState('');
   const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState({});
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -336,168 +315,137 @@ const ChatBotWidget = ({ onViewProduct }) => {
     ]);
   };
 
+  // Không hiển thị chatbot cho Admin (chỉ phục vụ khách hàng / người mua hàng)
+  if (isAdmin && isAdmin()) {
+    return null;
+  }
+
   return (
-    <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1050 }}>
+    <div className="fixed bottom-5 right-5 z-[1050]">
       {/* KHUNG CỬA SỔ CHAT */}
       {isOpen && (
-        <div
-          style={{
-            width: 400,
-            maxWidth: '92vw',
-            height: 540,
-            maxHeight: '82vh',
-            background: '#ffffff',
-            borderRadius: 16,
-            boxShadow: '0 12px 36px rgba(0,0,0,0.22)',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            marginBottom: 16,
-            border: '1px solid #d9d9d9'
-          }}
-        >
+        <div className="w-[calc(100vw-24px)] sm:w-[400px] h-[560px] max-h-[82vh] bg-white rounded-2xl shadow-2xl border border-emerald-200 flex flex-col overflow-hidden">
           {/* HEADER */}
-          <div
-            style={{
-              padding: '12px 16px',
-              background: 'linear-gradient(135deg, #1b5e20 0%, #2e7d32 100%)',
-              color: '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between'
-            }}
-          >
-            <Space>
-              <Avatar
-                size={38}
-                icon={<RobotOutlined />}
-                style={{ background: '#ffd54f', color: '#1b5e20' }}
-              />
+          <div className="px-4 py-3 bg-gradient-to-r from-emerald-900 to-emerald-800 text-white flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-amber-300 text-emerald-950 flex items-center justify-center shadow-sm shrink-0">
+                <Bot className="w-5 h-5" />
+              </div>
               <div>
-                <div style={{ fontWeight: 'bold', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div className="font-bold text-sm flex items-center gap-1.5">
                   Trợ lý AI OCOP
-                  <Tag color="gold" style={{ fontSize: 10, margin: 0, padding: '0 4px', lineHeight: '16px' }}>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-300/20 text-amber-200 border border-amber-300/40">
+                    <Sparkles className="w-2.5 h-2.5" />
                     Gemini RAG
-                  </Tag>
+                  </span>
                 </div>
-                <div style={{ fontSize: 11, color: '#c8e6c9', display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#52c41a', display: 'inline-block' }} />
+                <div className="text-[11px] text-emerald-100 flex items-center gap-1.5 mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
                   {isLoggedIn ? `Sẵn sàng (${currentUser?.fullName})` : 'Sẵn sàng (Khách)'}
                 </div>
               </div>
-            </Space>
+            </div>
 
-            <Space>
+            <div className="flex items-center gap-1">
               <Tooltip title="Xóa lịch sử chat">
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<ClearOutlined style={{ color: '#fff' }} />}
+                <button
+                  type="button"
+                  aria-label="Xóa lịch sử chat"
                   onClick={handleClearHistory}
-                />
+                  className="p-1.5 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </Tooltip>
               <Tooltip title="Đóng cửa sổ">
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<CloseOutlined style={{ color: '#fff' }} />}
+                <button
+                  type="button"
+                  aria-label="Đóng cửa sổ"
                   onClick={() => setIsOpen(false)}
-                />
+                  className="p-1.5 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </Tooltip>
-            </Space>
+            </div>
           </div>
 
           {/* DANH SÁCH TIN NHẮN */}
-          <div
-            style={{
-              flex: 1,
-              padding: '14px 14px',
-              overflowY: 'auto',
-              background: '#f8faf7',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12
-            }}
-          >
+          <div className="flex-1 p-3.5 overflow-y-auto bg-slate-50 flex flex-col gap-3">
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: msg.sender === 'user' ? 'flex-end' : 'flex-start',
-                  gap: 8,
-                  alignItems: 'flex-start'
-                }}
+                className={`flex gap-2 items-start ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
               >
                 {msg.sender === 'bot' && (
-                  <Avatar
-                    size={28}
-                    icon={<RobotOutlined />}
-                    style={{ background: '#1b5e20', color: '#ffd54f', flexShrink: 0 }}
-                  />
+                  <div className="w-7 h-7 rounded-full bg-emerald-800 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <Bot className="w-4 h-4" />
+                  </div>
                 )}
 
-                <div
-                  style={{
-                    maxWidth: '85%',
-                    padding: '10px 14px',
-                    borderRadius: 14,
-                    fontSize: 13,
-                    lineHeight: 1.5,
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                    background: msg.sender === 'user' ? '#1b5e20' : msg.isError ? '#fff1f0' : '#ffffff',
-                    color: msg.sender === 'user' ? '#ffffff' : msg.isError ? '#cf1322' : '#262626',
-                    border: msg.sender === 'user' ? 'none' : msg.isError ? '1px solid #ffa39e' : '1px solid #e8e8e8',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-                  }}
-                >
-                  {msg.sender === 'bot'
-                    ? renderBotMessage(msg.text, onViewProduct)
-                    : msg.text}
+                <div className="max-w-[85%] flex flex-col gap-1">
                   <div
-                    style={{
-                      fontSize: 10,
-                      marginTop: 4,
-                      textAlign: 'right',
-                      opacity: 0.7,
-                      color: msg.sender === 'user' ? '#d9f7be' : '#8c8c8c'
-                    }}
+                    className={`px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed whitespace-pre-wrap break-words shadow-xs ${
+                      msg.sender === 'user'
+                        ? 'bg-emerald-800 text-white rounded-br-sm'
+                        : msg.isError
+                        ? 'bg-red-50 text-red-700 border border-red-200 rounded-bl-sm'
+                        : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm'
+                    }`}
                   >
-                    {msg.time}
+                    {msg.sender === 'bot'
+                      ? renderBotMessage(msg.text, onViewProduct)
+                      : msg.text}
+                    <div
+                      className={`text-[10px] mt-1 text-right opacity-70 ${
+                        msg.sender === 'user' ? 'text-emerald-100' : 'text-slate-400'
+                      }`}
+                    >
+                      {msg.time}
+                    </div>
                   </div>
+
+                  {msg.sender === 'bot' && msg.id !== 'welcome' && !msg.isError && (
+                    <div className="flex items-center gap-1.5 pl-1 text-[11px] text-slate-400">
+                      <span>Hữu ích?</span>
+                      <button
+                        type="button"
+                        aria-label="Hữu ích"
+                        onClick={() => setFeedback((prev) => ({ ...prev, [msg.id]: 'up' }))}
+                        className={`p-1 rounded hover:bg-emerald-50 transition-colors cursor-pointer ${
+                          feedback[msg.id] === 'up' ? 'text-emerald-700' : 'text-slate-400'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Chưa hữu ích"
+                        onClick={() => setFeedback((prev) => ({ ...prev, [msg.id]: 'down' }))}
+                        className={`p-1 rounded hover:bg-red-50 transition-colors cursor-pointer ${
+                          feedback[msg.id] === 'down' ? 'text-red-600' : 'text-slate-400'
+                        }`}
+                      >
+                        <ThumbsDown className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {msg.sender === 'user' && (
-                  <Avatar
-                    size={28}
-                    icon={<UserOutlined />}
-                    style={{ background: '#ffd54f', color: '#1b5e20', flexShrink: 0 }}
-                  />
+                  <div className="w-7 h-7 rounded-full bg-amber-300 text-emerald-950 flex items-center justify-center shrink-0 mt-0.5">
+                    <User className="w-4 h-4" />
+                  </div>
                 )}
               </div>
             ))}
 
             {loading && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Avatar
-                  size={28}
-                  icon={<RobotOutlined />}
-                  style={{ background: '#1b5e20', color: '#ffd54f' }}
-                />
-                <div
-                  style={{
-                    padding: '8px 14px',
-                    background: '#ffffff',
-                    borderRadius: 14,
-                    border: '1px solid #e8e8e8',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: 12,
-                    color: '#555'
-                  }}
-                >
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-full bg-emerald-800 text-amber-300 flex items-center justify-center shrink-0">
+                  <Bot className="w-4 h-4" />
+                </div>
+                <div className="px-3.5 py-2 bg-white rounded-2xl rounded-bl-sm border border-slate-200 flex items-center gap-2 text-xs text-slate-600 shadow-xs">
                   <Spin size="small" /> Đang tra cứu thông tin OCOP...
                 </div>
               </div>
@@ -506,47 +454,26 @@ const ChatBotWidget = ({ onViewProduct }) => {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* GỢI Ý CÂU HỎI NHANH */}
-          <div
-            style={{
-              padding: '6px 12px',
-              background: '#f0f5ed',
-              borderTop: '1px solid #e4ede0',
-              overflowX: 'auto',
-              whiteSpace: 'nowrap',
-              display: 'flex',
-              gap: 6
-            }}
-          >
-            {QUICK_PROMPTS.map((prompt, idx) => (
-              <Button
-                key={idx}
-                size="small"
-                onClick={() => handleSend(prompt)}
-                disabled={loading}
-                style={{
-                  fontSize: 11,
-                  borderRadius: 12,
-                  borderColor: '#b7eb8f',
-                  color: '#237804',
-                  background: '#ffffff'
-                }}
-              >
-                {prompt}
-              </Button>
-            ))}
-          </div>
+          {/* GỢI Ý CÂU HỎI NHANH (XẾP DỌC, HIỂN THỊ KHI CHƯA BẮT ĐẦU CHAT) */}
+          {messages.length === 1 && !loading && (
+            <div className="px-3 py-2 bg-emerald-50/70 border-t border-emerald-100 flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-emerald-800/80">Gợi ý câu hỏi nhanh:</span>
+              {QUICK_PROMPTS.map((prompt, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => handleSend(prompt)}
+                  disabled={loading}
+                  className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium border border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-100 hover:border-emerald-300 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Ô NHẬP TIN NHẮN */}
-          <div
-            style={{
-              padding: '10px 12px',
-              background: '#ffffff',
-              borderTop: '1px solid #f0f0f0',
-              display: 'flex',
-              gap: 8
-            }}
-          >
+          <div className="p-2.5 bg-white border-t border-slate-200 flex items-end gap-2">
             <Input.TextArea
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
@@ -561,49 +488,35 @@ const ChatBotWidget = ({ onViewProduct }) => {
               style={{ borderRadius: 10, fontSize: 13 }}
               disabled={loading}
             />
-            <Button
-              type="primary"
-              icon={<SendOutlined />}
+            <button
+              type="button"
+              aria-label="Gửi tin nhắn"
               onClick={() => handleSend()}
-              loading={loading}
-              style={{
-                background: '#1b5e20',
-                borderColor: '#1b5e20',
-                borderRadius: 10,
-                height: 'auto',
-                alignSelf: 'flex-end'
-              }}
-            />
+              disabled={loading || !inputValue.trim()}
+              className="w-9 h-9 rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:bg-slate-300 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="px-3 py-1 bg-slate-50 border-t border-slate-100 text-[10px] text-slate-400 text-center">
+            Nội dung do Trợ lý AI tạo ra • Thông tin mang tính tham khảo
           </div>
         </div>
       )}
 
-      {/* NÚT BẤM MỞ CHATBOT (FLOATING ACTION BUTTON) */}
-      <Tooltip title={isOpen ? 'Thu nhỏ Chatbot' : 'Hỏi Trợ lý AI OCOP'} placement="left">
-        <Button
-          type="primary"
-          shape="circle"
-          size="large"
-          icon={
-            isOpen ? (
-              <CloseOutlined style={{ fontSize: 20 }} />
-            ) : (
-              <RobotOutlined style={{ fontSize: 26, color: '#ffd54f' }} />
-            )
-          }
-          onClick={() => setIsOpen(!isOpen)}
-          style={{
-            width: 56,
-            height: 56,
-            background: 'linear-gradient(135deg, #1b5e20 0%, #2e7d32 100%)',
-            border: '2px solid #ffd54f',
-            boxShadow: '0 6px 20px rgba(27,94,32,0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        />
-      </Tooltip>
+      {/* NÚT BẤM MỞ CHATBOT */}
+      {!isOpen && (
+        <Tooltip title="Hỏi Trợ lý AI OCOP" placement="left">
+          <button
+            type="button"
+            aria-label="Mở Trợ lý AI OCOP"
+            onClick={() => setIsOpen(true)}
+            className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-900 to-emerald-700 hover:from-emerald-950 hover:to-emerald-800 text-amber-300 border-2 border-amber-300 shadow-lg hover:shadow-xl flex items-center justify-center transition-all cursor-pointer"
+          >
+            <Bot className="w-7 h-7" />
+          </button>
+        </Tooltip>
+      )}
     </div>
   );
 };

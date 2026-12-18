@@ -57,3 +57,16 @@ typechain-types/
 .env
 .env.*
 !.env.example
+
+~$*
+~WRL*.tmp
+*.tmp
+
+
+.gemini/
+.cursor/
+.claude/
+AGENTS.md
+
+
+scripts/*.py

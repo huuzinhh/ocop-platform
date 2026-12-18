@@ -189,4 +189,45 @@ public class GisService {
 
         return producerRepository.save(producer);
     }
+
+    @Transactional
+    public GisMarkerDto getMyProducerProfile(String username) {
+        User user = userRepository.findByUsernameOrEmail(username, username)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng: " + username));
+
+        Producer producer = producerRepository.findByUserId(user.getId()).orElse(null);
+        if (producer == null) {
+            producer = new Producer();
+            producer.setUser(user);
+            String displayName = user.getFullName() != null && !user.getFullName().trim().isEmpty()
+                    ? user.getFullName().trim() : "Cơ sở " + user.getUsername();
+            producer.setName(displayName);
+            producer.setCode("PROD-" + user.getUsername().toUpperCase() + "-" + (System.currentTimeMillis() % 100000));
+            producer.setDescription("Cơ sở sản xuất đặc sản OCOP " + displayName);
+            producer.setContactEmail(user.getEmail());
+            producer.setPhone(user.getPhone());
+            producer.setIsVerified(true);
+            producer = producerRepository.save(producer);
+        }
+
+        GisMarkerDto dto = new GisMarkerDto();
+        dto.setProducerId(producer.getId());
+        dto.setProducerName(producer.getName());
+        dto.setProducerCode(producer.getCode());
+        dto.setDescription(producer.getDescription());
+        dto.setContactEmail(producer.getContactEmail());
+        dto.setPhone(producer.getPhone());
+        dto.setIsVerified(producer.getIsVerified());
+
+        Location loc = producer.getLocation();
+        if (loc != null) {
+            dto.setProvince(loc.getProvince());
+            dto.setDistrict(loc.getDistrict());
+            dto.setWard(loc.getWard());
+            dto.setAddressDetail(loc.getAddressDetail());
+            dto.setLatitude(loc.getLatitude());
+            dto.setLongitude(loc.getLongitude());
+        }
+        return dto;
+    }
 }

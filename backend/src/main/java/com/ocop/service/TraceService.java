@@ -11,7 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -226,6 +229,27 @@ public class TraceService {
         event.setCreatedAt(LocalDateTime.now());
 
         return eventRepository.save(event);
+    }
+
+    public List<ProductionBatch> getPublicBatchesByProduct(Long productId) {
+        Product product = productRepository.findById(productId).orElse(null);
+        if (product == null || !"ACTIVE".equalsIgnoreCase(product.getStatus())) {
+            return Collections.emptyList();
+        }
+
+        LocalDate today = LocalDate.now();
+        List<ProductionBatch> batches = batchRepository.findByProductId(productId);
+        batches.sort(
+            Comparator
+                .comparing((ProductionBatch b) -> {
+                    boolean hasStock = b.getQuantity() != null && b.getQuantity() > 0;
+                    boolean notExpired = b.getExpiryDate() == null || !b.getExpiryDate().isBefore(today);
+                    return hasStock && notExpired;
+                }, Comparator.reverseOrder())
+                .thenComparing(ProductionBatch::getManufactureDate, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(ProductionBatch::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+        );
+        return batches;
     }
 
     public List<ProductionEvent> getBatchEvents(Long batchId) {

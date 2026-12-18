@@ -43,6 +43,15 @@ public class GisController {
         return ResponseEntity.ok(ApiResponse.ok(provinces, "Lấy danh sách tỉnh thành thành công"));
     }
 
+    @GetMapping("/my-producer")
+    @PreAuthorize("hasAnyAuthority('ROLE_PRODUCER', 'ROLE_ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Lấy thông tin cơ sở sản xuất và tọa độ GIS hiện tại của tài khoản đang đăng nhập")
+    public ResponseEntity<ApiResponse<GisMarkerDto>> getMyProducer(Authentication authentication) {
+        GisMarkerDto dto = gisService.getMyProducerProfile(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.ok(dto, "Lấy thông tin cơ sở sản xuất thành công"));
+    }
+
     @PutMapping("/producers/{producerId}/location")
     @PreAuthorize("hasAnyAuthority('ROLE_PRODUCER', 'ROLE_ADMIN')")
     @SecurityRequirement(name = "bearerAuth")

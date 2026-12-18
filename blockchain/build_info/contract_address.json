@@ -1,8 +1,8 @@
 {
   "network": "hardhat_localhost",
-  "contractAddress": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+  "contractAddress": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
   "deployerAddress": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-  "blockNumber": "1",
-  "transactionHash": "0x032b74a8f9fdcf5fe70648862c7ecc23b26d302aa7073ebd5616645dbbbe2c1f",
-  "deployedAt": "2026-11-14T18:49:46.407Z"
+  "blockNumber": "2",
+  "transactionHash": "0xd3f76162255ce34941d7e1fd5184da92bf75988832ae7ae5936ff6c6a50938e0",
+  "deployedAt": "2026-12-09T17:32:48.167Z"
 }

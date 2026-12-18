@@ -51,16 +51,17 @@ const OrdersModal = ({ open, onClose }) => {
     }
   }, [open]);
 
-  const handleMockPay = async (orderCode, paymentMethod) => {
+  const handlePayOrder = async (orderCode) => {
     setPayingCode(orderCode);
     try {
-      const res = await orderApi.mockPay(orderCode, paymentMethod || 'MOCK_VNPAY');
-      if (res && res.success) {
-        message.success('Thanh toán mô phỏng thành công!');
-        fetchOrders();
+      const res = await orderApi.createVnPayUrl(orderCode);
+      if (res && res.success && res.data?.paymentUrl) {
+        window.location.href = res.data.paymentUrl;
+        return;
       }
     } catch (err) {
-      message.error('Lỗi thanh toán: ' + err.message);
+      const msg = err.response?.data?.message || err.message || 'Lỗi thanh toán';
+      message.error(msg);
     } finally {
       setPayingCode(null);
     }
@@ -165,16 +166,16 @@ const OrdersModal = ({ open, onClose }) => {
                     {Number(order.totalAmount).toLocaleString('vi-VN')} đ
                   </Text>
                 </div>
-                {order.paymentStatus !== 'SUCCESS' && order.paymentMethod !== 'COD' && (
+                {order.paymentStatus !== 'SUCCESS' && order.paymentMethod === 'VNPAY' && (
                   <Button
                     type="primary"
                     size="small"
-                    danger
+                    style={{ background: '#005baa' }}
                     icon={<CreditCardOutlined />}
                     loading={payingCode === order.orderCode}
-                    onClick={() => handleMockPay(order.orderCode, order.paymentMethod)}
+                    onClick={() => handlePayOrder(order.orderCode)}
                   >
-                    Thanh toán mô phỏng ngay
+                    Thanh toán VNPay ngay
                   </Button>
                 )}
               </div>

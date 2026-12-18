@@ -40,4 +40,15 @@ export const ocopApi = {
   deleteProduct: (id) => {
     return axiosClient.delete(`/api/v1/products/${id}`);
   },
+
+  // Tải lên tối đa 5 ảnh sản phẩm từ máy
+  uploadProductImages: (files) => {
+    const formData = new FormData();
+    Array.from(files).forEach((file) => {
+      formData.append('files', file);
+    });
+    return axiosClient.post('/api/v1/uploads/products', formData, {
+      timeout: 30000,
+    });
+  },
 };
